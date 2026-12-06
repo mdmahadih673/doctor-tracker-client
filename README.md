@@ -16,6 +16,10 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
+## Admin access
+
+Set `ADMIN_EMAILS` to a comma-separated list of administrator account email addresses in both the frontend `.env` and backend `.env`. Sign in with one of those accounts and open `/dashboard`. The allowlisted accounts receive admin access; public signup only accepts patient or doctor roles.
+
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.

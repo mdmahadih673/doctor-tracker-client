@@ -8,6 +8,7 @@ import { getRoleLabel } from "@/lib/roles";
 import { requireSession } from "@/lib/require-session";
 import PatientDashboard from "../component/shared/patient-dashboard";
 import DoctorDashboard from "../component/shared/doctor-dashboard";
+import AdminDashboard from "../component/shared/admin-dashboard";
 
 export const metadata: Metadata = {
   title: "Dashboard | Doctor Tracker",
@@ -42,6 +43,11 @@ function DashboardSkeleton() {
 
 async function DashboardContent() {
   const { user } = await requireSession();
+
+  const adminEmails = (process.env.ADMIN_EMAILS || "").split(",").map((email) => email.trim().toLowerCase()).filter(Boolean);
+  if (user.role === "admin" || adminEmails.includes(user.email.toLowerCase())) {
+    return <AdminDashboard user={{ name: user.name, email: user.email, image: user.image }} />;
+  }
 
   if (user.role === "patient") {
     return <PatientDashboard user={{ name: user.name, email: user.email, image: user.image, emailVerified: user.emailVerified }} />;
