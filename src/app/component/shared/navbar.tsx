@@ -18,9 +18,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 const links = [
-  { label: "Book Appointment ", href: "/Appointment " },
-  { label: "Overview", href: "/Overview" },
-  { label: "Features", href: "/Features" },
+  { label: "Book Appointment", href: "/appointment" },
+  { label: "Overview", href: "/#overview" },
+  { label: "Features", href: "/#features" },
 ];
 
 type ProfileDropdownProps = {

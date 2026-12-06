@@ -75,6 +75,7 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
+import { addDoctorAppointment } from "@/lib/doctor-appointment/add-appointment";
 import { usePreviewAppointments, type PreviewAppointment } from "./use-preview-appointments";
 
 type DoctorUser = {
@@ -115,6 +116,7 @@ export default function DoctorDashboard({ user }: { user: DoctorUser }) {
   const [statusFilter, setStatusFilter] = useState("all");
   const [addOpen, setAddOpen] = useState(false);
   const [appointmentOpen, setAppointmentOpen] = useState(false);
+  const [appointmentPending, setAppointmentPending] = useState(false);
   const [selectedPatient, setSelectedPatient] = useState<PreviewPatient | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<PreviewPatient | null>(null);
   const [formError, setFormError] = useState("");
@@ -173,7 +175,7 @@ export default function DoctorDashboard({ user }: { user: DoctorUser }) {
     if (selectedPatient?.id === deleteTarget.id) setSelectedPatient(null);
   }
 
-  function handleAddAppointment(event: FormEvent<HTMLFormElement>) {
+  async function handleAddAppointment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const values = new FormData(form);
@@ -184,10 +186,23 @@ export default function DoctorDashboard({ user }: { user: DoctorUser }) {
       setFormError("Choose a date, time, and appointment length.");
       return;
     }
-    addAppointment({ doctorName: `Dr. ${user.name}`, date, time, duration });
-    setAppointmentOpen(false);
     setFormError("");
-    form.reset();
+    setAppointmentPending(true);
+    try {
+      const appointment = await addDoctorAppointment({ date, time, duration });
+      addAppointment({
+        doctorName: appointment.doctorName,
+        date: appointment.date,
+        time: appointment.time,
+        duration: appointment.duration,
+      });
+      setAppointmentOpen(false);
+      form.reset();
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Could not add the appointment time.");
+    } finally {
+      setAppointmentPending(false);
+    }
   }
 
   return (
@@ -232,7 +247,7 @@ export default function DoctorDashboard({ user }: { user: DoctorUser }) {
 
         <div className="mb-5 flex items-start gap-3 rounded-xl border border-[#e7e6d4] bg-[#fbfaef] px-4 py-3 text-xs leading-5 text-[#756f50]">
           <span className="mt-0.5 shrink-0"><ClipboardList size={15} aria-hidden="true" /></span>
-          <p><strong className="font-semibold">Preview mode.</strong> Demo patients and appointment changes are saved only in this browser; they are not shared across devices.</p>
+          <p><strong className="font-semibold">Preview mode.</strong> Patient records are demo data. Appointment times are saved through the API and shown here in the browser preview.</p>
         </div>
 
         {section === "overview" && (
@@ -347,7 +362,7 @@ export default function DoctorDashboard({ user }: { user: DoctorUser }) {
             <div className="space-y-2"><Label htmlFor="appointment-date">Date</Label><Input id="appointment-date" name="date" type="date" required className="h-10 rounded-xl" /></div>
             <div className="grid gap-4 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="appointment-time">Start time</Label><Input id="appointment-time" name="time" type="time" required className="h-10 rounded-xl" /></div><div className="space-y-2"><Label htmlFor="appointment-duration">Length</Label><select id="appointment-duration" name="duration" defaultValue="30" className="h-10 w-full rounded-xl border border-[#e2eae5] bg-white px-3 text-sm text-[#31524a]"><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option></select></div></div>
             {formError && <p role="alert" className="text-sm text-[#b33e3c]">{formError}</p>}
-            <DialogFooter className="flex-col gap-2 border-0 bg-transparent p-0 sm:flex-col"><Button type="submit" className="w-full rounded-xl bg-[#208b77] text-white hover:bg-[#167561]">Publish appointment time</Button><p className="text-center text-xs text-[#839189]">Visible to patients in this browser preview.</p></DialogFooter>
+            <DialogFooter className="flex-col gap-2 border-0 bg-transparent p-0 sm:flex-col"><Button type="submit" disabled={appointmentPending} className="w-full rounded-xl bg-[#208b77] text-white hover:bg-[#167561]">{appointmentPending ? "Saving appointment…" : "Publish appointment time"}</Button><p className="text-center text-xs text-[#839189]">This appointment is saved to your account.</p></DialogFooter>
           </form>
         </DialogContent>
       </Dialog>

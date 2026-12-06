@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -27,17 +27,6 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
@@ -51,7 +40,7 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
-import { usePreviewAppointments, type PreviewAppointment } from "./use-preview-appointments";
+import BookAppointmentPage from "./book-appointment-page";
 
 type PatientUser = {
   name: string;
@@ -81,14 +70,9 @@ type PatientDashboardData = {
 const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/$/, "");
 
 export default function PatientDashboard({ user }: { user: PatientUser }) {
-  const [bookingOpen, setBookingOpen] = useState(false);
   const [activeSection, setActiveSection] = useState("overview");
   const [dashboardData, setDashboardData] = useState<PatientDashboardData | null>(null);
   const [loadError, setLoadError] = useState(false);
-  const [bookingError, setBookingError] = useState("");
-  const [bookingPending, setBookingPending] = useState(false);
-  const [bookingNotice, setBookingNotice] = useState("");
-  const { appointments: availableSlots, bookAppointment } = usePreviewAppointments();
   const router = useRouter();
   const initials = user.name
     .split(" ")
@@ -117,41 +101,6 @@ export default function PatientDashboard({ user }: { user: PatientUser }) {
     void loadDashboard();
   }, [loadDashboard]);
 
-  async function handleBookingSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBookingPending(true);
-    setBookingError("");
-    const form = event.currentTarget;
-    const formData = new FormData(form);
-
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/patient/appointments`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          date: formData.get("date"),
-          time: formData.get("time"),
-          reason: formData.get("reason"),
-        }),
-      });
-      const result = (await response.json()) as { error?: string };
-      if (!response.ok) throw new Error(result.error || "Could not request an appointment.");
-      setBookingOpen(false);
-      form.reset();
-      await loadDashboard();
-    } catch (error) {
-      setBookingError(error instanceof Error ? error.message : "Could not request an appointment.");
-    } finally {
-      setBookingPending(false);
-    }
-  }
-
-  function handleBookSlot(slot: PreviewAppointment) {
-    bookAppointment(slot.id, { name: user.name, email: user.email });
-    setBookingNotice(`Your preview booking for ${slot.date} at ${slot.time} is confirmed.`);
-  }
-
   async function handleSignOut() {
     await authClient.signOut();
     router.replace("/login");
@@ -177,6 +126,7 @@ export default function PatientDashboard({ user }: { user: PatientUser }) {
               {[
                 ["overview", "Dashboard", LayoutDashboard],
                 ["appointments", "Appointments", CalendarClock],
+                ["book-appointment", "Book appointment", CalendarPlus],
                 ["prescriptions", "Prescriptions", FileText],
                 ["records", "Medical records", ClipboardList],
                 ["profile", "Settings", UserRound],
@@ -220,7 +170,7 @@ export default function PatientDashboard({ user }: { user: PatientUser }) {
       <SidebarInset className="min-w-0 bg-[#f8faf9] p-4 sm:p-7">
       <div>
       <div className="mb-4 flex items-center gap-2 md:hidden"><SidebarTrigger className="rounded-lg border border-[#e1ebe5] bg-white" /><span className="text-sm font-semibold text-[#23443a]">Doctor Tracker</span></div>
-      {loadError && <p role="status" className="mb-4 rounded-xl border border-[#f0d9d7] bg-[#fff5f4] px-4 py-3 text-sm text-[#9f4744]">Could not load patient data. Make sure the API is running and sign in again.</p>}
+      {loadError && activeSection !== "book-appointment" && <p role="status" className="mb-4 rounded-xl border border-[#f0d9d7] bg-[#fff5f4] px-4 py-3 text-sm text-[#9f4744]">Could not load patient data. Make sure the API is running and sign in again.</p>}
       {activeSection === "overview" && <>
       <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
         <div>
@@ -228,7 +178,7 @@ export default function PatientDashboard({ user }: { user: PatientUser }) {
           <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Welcome, {user.name.split(" ")[0]}</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-[#6b7b74]">Appointments, care information, and your personal health records in one place.</p>
         </div>
-        <Button onClick={() => setActiveSection("appointments")} className="h-11 gap-2 rounded-xl bg-[#177b64] px-5 text-white hover:bg-[#126651]">
+        <Button onClick={() => setActiveSection("book-appointment")} className="h-11 gap-2 rounded-xl bg-[#177b64] px-5 text-white hover:bg-[#126651]">
           <CalendarPlus size={17} aria-hidden="true" /> Book an appointment
         </Button>
       </div>
@@ -263,7 +213,7 @@ export default function PatientDashboard({ user }: { user: PatientUser }) {
                     icon={CalendarClock}
                     title={dashboardData ? "No appointments yet" : "Loading appointments"}
                     description={dashboardData ? "When you book a visit, its date, doctor, and status will show here." : "Your appointment history is loading."}
-                    action={dashboardData && <Button variant="outline" onClick={() => setBookingOpen(true)} className="mt-1 rounded-xl border-[#dce6df] text-[#177b64]">Book an appointment</Button>}
+                    action={dashboardData && <Button variant="outline" onClick={() => setActiveSection("book-appointment")} className="mt-1 rounded-xl border-[#dce6df] text-[#177b64]">Book an appointment</Button>}
                   />
                 )}
               </CardContent>
@@ -306,26 +256,11 @@ export default function PatientDashboard({ user }: { user: PatientUser }) {
           </div>
         </section>}
 
-        {activeSection === "appointments" && <section className="space-y-5">
-          <Card className="rounded-2xl border-[#e4ebe6] bg-white">
-            <CardHeader><CardTitle className="text-lg text-[#18352f]">Available appointment times</CardTitle><CardDescription>Preview openings saved in this browser. They are not synced across devices yet.</CardDescription></CardHeader>
-            <CardContent className="space-y-3">
-              {bookingNotice && <p role="status" className="rounded-xl border border-[#d8e8df] bg-[#f4faf6] px-4 py-3 text-sm text-[#177b64]">{bookingNotice}</p>}
-              {availableSlots.filter((slot) => slot.status === "available").map((slot) => <BookableAppointmentRow key={slot.id} appointment={slot} onBook={() => handleBookSlot(slot)} />)}
-              {availableSlots.every((slot) => slot.status !== "available") && <EmptyState icon={CalendarClock} title="No open appointment times" description="New times will appear here when a doctor publishes availability." />}
-            </CardContent>
-          </Card>
-          <Card className="rounded-2xl border-[#e4ebe6] bg-white">
-            <CardHeader><CardTitle className="text-lg text-[#18352f]">My preview bookings</CardTitle><CardDescription>Appointment times you selected in this browser.</CardDescription></CardHeader>
-            <CardContent className="space-y-3">
-              {availableSlots.filter((slot) => slot.status === "booked" && slot.patientEmail === user.email).map((slot) => <AppointmentRow key={slot.id} appointment={{ date: slot.date, time: slot.time, reason: slot.doctorName, status: "Booked" }} />)}
-              {availableSlots.every((slot) => slot.status !== "booked" || slot.patientEmail !== user.email) && <EmptyState icon={CalendarClock} title="No preview bookings yet" description="Times you book will be listed here." compact />}
-            </CardContent>
-          </Card>
+        {activeSection === "appointments" && <section>
           <Card className="rounded-2xl border-[#e4ebe6] bg-white">
             <CardHeader className="flex flex-row items-center justify-between gap-4">
               <div><CardTitle className="text-lg text-[#18352f]">Appointment history</CardTitle><CardDescription className="mt-1">Review upcoming and past visits.</CardDescription></div>
-              <Button onClick={() => setBookingOpen(true)} className="gap-2 rounded-xl bg-[#177b64] text-white hover:bg-[#126651]"><CalendarPlus size={16} />Book</Button>
+              <Button onClick={() => setActiveSection("book-appointment")} className="gap-2 rounded-xl bg-[#177b64] text-white hover:bg-[#126651]"><CalendarPlus size={16} />Book appointment</Button>
             </CardHeader>
             <CardContent>
               {dashboardData?.appointments.length ? (
@@ -334,6 +269,8 @@ export default function PatientDashboard({ user }: { user: PatientUser }) {
             </CardContent>
           </Card>
         </section>}
+
+        {activeSection === "book-appointment" && <BookAppointmentPage />}
 
         {activeSection === "prescriptions" && <section>
           <Card className="rounded-2xl border-[#e4ebe6] bg-white">
@@ -382,27 +319,6 @@ export default function PatientDashboard({ user }: { user: PatientUser }) {
       </div>
       </SidebarInset>
 
-      <Dialog open={bookingOpen} onOpenChange={setBookingOpen}>
-        <DialogContent className="rounded-2xl border-[#e4ebe6] bg-white sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle className="text-xl text-[#18352f]">Book an appointment</DialogTitle>
-            <DialogDescription>Choose a doctor and preferred visit time.</DialogDescription>
-          </DialogHeader>
-          <form className="space-y-4" onSubmit={handleBookingSubmit}>
-            <div className="space-y-2"><Label htmlFor="appointment-doctor">Doctor</Label><Input id="appointment-doctor" disabled placeholder="Doctor list will appear here" className="h-10 rounded-lg" /></div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2"><Label htmlFor="appointment-date">Preferred date</Label><Input id="appointment-date" name="date" type="date" required className="h-10 rounded-lg" /></div>
-              <div className="space-y-2"><Label htmlFor="appointment-time">Preferred time</Label><Input id="appointment-time" name="time" type="time" required className="h-10 rounded-lg" /></div>
-            </div>
-            <div className="space-y-2"><Label htmlFor="appointment-reason">Reason for visit</Label><Textarea id="appointment-reason" name="reason" required maxLength={1000} placeholder="Briefly describe what you need help with" className="min-h-24 rounded-lg" /></div>
-            {bookingError && <p role="alert" className="text-sm text-[#b33e3c]">{bookingError}</p>}
-            <DialogFooter className="flex-col gap-2 border-0 bg-transparent p-0 sm:flex-col">
-              <Button type="submit" disabled={bookingPending} className="w-full rounded-xl bg-[#177b64] text-white">{bookingPending ? "Sending request…" : "Request appointment"}</Button>
-              <p className="w-full text-center text-xs text-[#839189]">Your appointment request will be saved as pending.</p>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
     </SidebarProvider>
   );
 }
@@ -420,20 +336,6 @@ function AppointmentRow({ appointment }: { appointment: PatientAppointment }) {
         <div><p className="text-sm font-semibold text-[#31524a]">{readableDate} · {appointment.time}</p><p className="mt-1 line-clamp-2 text-xs text-[#7a8982]">{appointment.reason}</p></div>
       </div>
       <Badge variant="outline" className="border-[#d8e8df] bg-white capitalize text-[#177b64]">{appointment.status}</Badge>
-    </div>
-  );
-}
-
-function BookableAppointmentRow({ appointment, onBook }: { appointment: PreviewAppointment; onBook: () => void }) {
-  const date = new Date(`${appointment.date}T00:00:00`);
-  const readableDate = Number.isNaN(date.getTime())
-    ? appointment.date
-    : date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
-
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e4ebe6] bg-[#fbfcfb] px-4 py-3">
-      <div className="flex items-center gap-3"><span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#e8f4ef] text-[#177b64]"><CalendarClock size={17} aria-hidden="true" /></span><div><p className="text-sm font-semibold text-[#31524a]">{readableDate} · {appointment.time}</p><p className="mt-1 text-xs text-[#7a8982]">{appointment.doctorName} · {appointment.duration} minutes</p></div></div>
-      <Button onClick={onBook} className="h-9 gap-2 rounded-lg bg-[#177b64] px-4 text-white hover:bg-[#126651]"><CalendarPlus size={15} aria-hidden="true" />Book this time</Button>
     </div>
   );
 }
