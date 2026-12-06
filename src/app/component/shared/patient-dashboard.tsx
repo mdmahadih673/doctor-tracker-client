@@ -41,6 +41,7 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import BookAppointmentPage from "./book-appointment-page";
+import MyBookingsPage from "./my-bookings-page";
 
 type PatientUser = {
   name: string;
@@ -56,6 +57,7 @@ type PatientAppointment = {
   time: string;
   reason: string;
   status: string;
+  bookingStatus?: "pending" | "approved" | "rejected";
   doctorId?: string | null;
 };
 
@@ -72,7 +74,7 @@ const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
 export default function PatientDashboard({ user }: { user: PatientUser }) {
   const [activeSection, setActiveSection] = useState("overview");
   const [dashboardData, setDashboardData] = useState<PatientDashboardData | null>(null);
-  const [loadError, setLoadError] = useState(false);
+  const [loadError, setLoadError] = useState("");
   const router = useRouter();
   const initials = user.name
     .split(" ")
@@ -88,12 +90,12 @@ export default function PatientDashboard({ user }: { user: PatientUser }) {
         credentials: "include",
         cache: "no-store",
       });
-      if (!response.ok) throw new Error("Dashboard request failed");
-      const data = (await response.json()) as PatientDashboardData;
+      const data = (await response.json()) as PatientDashboardData & { error?: string };
+      if (!response.ok) throw new Error(data.error || "Dashboard request failed");
       setDashboardData(data);
-      setLoadError(false);
-    } catch {
-      setLoadError(true);
+      setLoadError("");
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "Could not load patient data.");
     }
   }, []);
 
@@ -125,10 +127,8 @@ export default function PatientDashboard({ user }: { user: PatientUser }) {
             <SidebarMenu className="gap-1.5">
               {[
                 ["overview", "Dashboard", LayoutDashboard],
-                ["appointments", "Appointments", CalendarClock],
+                ["my-bookings", "My bookings", CalendarClock],
                 ["book-appointment", "Book appointment", CalendarPlus],
-                ["prescriptions", "Prescriptions", FileText],
-                ["records", "Medical records", ClipboardList],
                 ["profile", "Settings", UserRound],
               ].map(([value, label, Icon]) => (
                 <SidebarMenuItem key={value as string}>
@@ -170,7 +170,7 @@ export default function PatientDashboard({ user }: { user: PatientUser }) {
       <SidebarInset className="min-w-0 bg-[#f8faf9] p-4 sm:p-7">
       <div>
       <div className="mb-4 flex items-center gap-2 md:hidden"><SidebarTrigger className="rounded-lg border border-[#e1ebe5] bg-white" /><span className="text-sm font-semibold text-[#23443a]">Doctor Tracker</span></div>
-      {loadError && activeSection !== "book-appointment" && <p role="status" className="mb-4 rounded-xl border border-[#f0d9d7] bg-[#fff5f4] px-4 py-3 text-sm text-[#9f4744]">Could not load patient data. Make sure the API is running and sign in again.</p>}
+      {loadError && activeSection !== "book-appointment" && <p role="status" className="mb-4 rounded-xl border border-[#f0d9d7] bg-[#fff5f4] px-4 py-3 text-sm text-[#9f4744]">Could not load patient data: {loadError}</p>}
       {activeSection === "overview" && <>
       <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
         <div>
@@ -256,19 +256,7 @@ export default function PatientDashboard({ user }: { user: PatientUser }) {
           </div>
         </section>}
 
-        {activeSection === "appointments" && <section>
-          <Card className="rounded-2xl border-[#e4ebe6] bg-white">
-            <CardHeader className="flex flex-row items-center justify-between gap-4">
-              <div><CardTitle className="text-lg text-[#18352f]">Appointment history</CardTitle><CardDescription className="mt-1">Review upcoming and past visits.</CardDescription></div>
-              <Button onClick={() => setActiveSection("book-appointment")} className="gap-2 rounded-xl bg-[#177b64] text-white hover:bg-[#126651]"><CalendarPlus size={16} />Book appointment</Button>
-            </CardHeader>
-            <CardContent>
-              {dashboardData?.appointments.length ? (
-                <div className="space-y-3">{dashboardData.appointments.map((appointment) => <AppointmentRow key={appointment.id || appointment._id} appointment={appointment} />)}</div>
-              ) : <EmptyState icon={CalendarClock} title={dashboardData ? "Your appointment list is empty" : "Loading appointments"} description={dashboardData ? "Your visit history and appointment status will appear here." : "Your appointment history is loading."} />}
-            </CardContent>
-          </Card>
-        </section>}
+        {activeSection === "my-bookings" && <MyBookingsPage />}
 
         {activeSection === "book-appointment" && <BookAppointmentPage />}
 
@@ -335,7 +323,7 @@ function AppointmentRow({ appointment }: { appointment: PatientAppointment }) {
         <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#e8f4ef] text-[#177b64]"><CalendarClock size={17} aria-hidden="true" /></span>
         <div><p className="text-sm font-semibold text-[#31524a]">{readableDate} · {appointment.time}</p><p className="mt-1 line-clamp-2 text-xs text-[#7a8982]">{appointment.reason}</p></div>
       </div>
-      <Badge variant="outline" className="border-[#d8e8df] bg-white capitalize text-[#177b64]">{appointment.status}</Badge>
+      <Badge variant="outline" className="border-[#d8e8df] bg-white capitalize text-[#177b64]">{appointment.bookingStatus || appointment.status}</Badge>
     </div>
   );
 }

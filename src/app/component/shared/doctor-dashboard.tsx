@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -14,13 +14,10 @@ import {
   LogOut,
   Mail,
   Phone,
-  Plus,
-  Search,
+  Pencil,
   Stethoscope,
   Trash2,
   Clock3,
-  UserRound,
-  UserRoundPlus,
   UsersRound,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
@@ -55,13 +52,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
@@ -75,8 +65,7 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
-import { addDoctorAppointment } from "@/lib/doctor-appointment/add-appointment";
-import { usePreviewAppointments, type PreviewAppointment } from "./use-preview-appointments";
+import { addDoctorAppointment, decideDoctorAppointment, deleteDoctorAppointment, getDoctorAppointments, updateDoctorAppointment, type DoctorAppointment } from "@/lib/doctor-appointment/add-appointment";
 
 type DoctorUser = {
   name: string;
@@ -84,23 +73,6 @@ type DoctorUser = {
   image?: string | null;
   emailVerified: boolean;
 };
-
-type PreviewPatient = {
-  id: string;
-  name: string;
-  email: string;
-  phone: string;
-  age: string;
-  condition: string;
-  status: "Active" | "Follow-up" | "New";
-  lastVisit: string;
-};
-
-const previewPatients: PreviewPatient[] = [
-  { id: "demo-01", name: "Demo Patient 01", email: "patient01@example.test", phone: "—", age: "34", condition: "Care plan pending", status: "Active", lastVisit: "Dec 02, 2026" },
-  { id: "demo-02", name: "Demo Patient 02", email: "patient02@example.test", phone: "—", age: "51", condition: "Follow-up needed", status: "Follow-up", lastVisit: "Nov 27, 2026" },
-  { id: "demo-03", name: "Demo Patient 03", email: "patient03@example.test", phone: "—", age: "28", condition: "Record pending", status: "New", lastVisit: "Nov 22, 2026" },
-];
 
 const sections = [
   { id: "overview", label: "Dashboard", icon: LayoutDashboard },
@@ -111,68 +83,38 @@ const sections = [
 
 export default function DoctorDashboard({ user }: { user: DoctorUser }) {
   const [section, setSection] = useState("overview");
-  const [patients, setPatients] = useState(previewPatients);
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [addOpen, setAddOpen] = useState(false);
   const [appointmentOpen, setAppointmentOpen] = useState(false);
   const [appointmentPending, setAppointmentPending] = useState(false);
-  const [selectedPatient, setSelectedPatient] = useState<PreviewPatient | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<PreviewPatient | null>(null);
+  const [appointmentDeleteTarget, setAppointmentDeleteTarget] = useState<DoctorAppointment | null>(null);
+  const [appointmentEditTarget, setAppointmentEditTarget] = useState<DoctorAppointment | null>(null);
+  const [bookingDetailsTarget, setBookingDetailsTarget] = useState<DoctorAppointment | null>(null);
+  const [appointmentDeletePending, setAppointmentDeletePending] = useState(false);
+  const [decisionPendingId, setDecisionPendingId] = useState("");
+  const [appointmentLoadError, setAppointmentLoadError] = useState("");
+  const [appointments, setAppointments] = useState<DoctorAppointment[]>([]);
+  const [appointmentsLoading, setAppointmentsLoading] = useState(true);
   const [formError, setFormError] = useState("");
-  const { appointments, addAppointment } = usePreviewAppointments();
   const router = useRouter();
   const initials = user.name.split(" ").filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
 
-  const visiblePatients = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    return patients.filter((patient) => {
-      const matchesQuery = !query || `${patient.name} ${patient.email} ${patient.condition}`.toLowerCase().includes(query);
-      const matchesStatus = statusFilter === "all" || patient.status.toLowerCase() === statusFilter;
-      return matchesQuery && matchesStatus;
-    });
-  }, [patients, search, statusFilter]);
+  const refreshAppointments = useCallback(async () => {
+    try {
+      const list = await getDoctorAppointments();
+      setAppointments(list);
+      setAppointmentLoadError("");
+    } catch (error) {
+      setAppointmentLoadError(error instanceof Error ? error.message : "Could not load your appointments.");
+    } finally {
+      setAppointmentsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void refreshAppointments(); }, [refreshAppointments]);
 
   async function handleSignOut() {
     await authClient.signOut();
     router.replace("/login");
     router.refresh();
-  }
-
-  function handleAddPatient(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const name = String(form.get("name") || "").trim();
-    const email = String(form.get("email") || "").trim();
-    if (!name || !email) {
-      setFormError("Enter the patient’s name and email.");
-      return;
-    }
-
-    const patient: PreviewPatient = {
-      id: `demo-${Date.now()}`,
-      name,
-      email,
-      phone: String(form.get("phone") || "—").trim() || "—",
-      age: String(form.get("age") || "—").trim() || "—",
-      condition: String(form.get("condition") || "No condition added").trim() || "No condition added",
-      status: "New",
-      lastVisit: "Not yet seen",
-    };
-    setPatients((current) => [patient, ...current]);
-    setSection("patients");
-    setSearch("");
-    setStatusFilter("all");
-    setAddOpen(false);
-    setFormError("");
-    event.currentTarget.reset();
-  }
-
-  function confirmDelete() {
-    if (!deleteTarget) return;
-    setPatients((current) => current.filter((patient) => patient.id !== deleteTarget.id));
-    setDeleteTarget(null);
-    if (selectedPatient?.id === deleteTarget.id) setSelectedPatient(null);
   }
 
   async function handleAddAppointment(event: FormEvent<HTMLFormElement>) {
@@ -189,19 +131,63 @@ export default function DoctorDashboard({ user }: { user: DoctorUser }) {
     setFormError("");
     setAppointmentPending(true);
     try {
-      const appointment = await addDoctorAppointment({ date, time, duration });
-      addAppointment({
-        doctorName: appointment.doctorName,
-        date: appointment.date,
-        time: appointment.time,
-        duration: appointment.duration,
-      });
+      await addDoctorAppointment({ date, time, duration });
+      await refreshAppointments();
       setAppointmentOpen(false);
       form.reset();
     } catch (error) {
       setFormError(error instanceof Error ? error.message : "Could not add the appointment time.");
     } finally {
       setAppointmentPending(false);
+    }
+  }
+
+  async function handleEditAppointment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!appointmentEditTarget) return;
+    const values = new FormData(event.currentTarget);
+    setFormError("");
+    setAppointmentPending(true);
+    try {
+      await updateDoctorAppointment(appointmentEditTarget.id, {
+        date: String(values.get("date") || ""),
+        time: String(values.get("time") || ""),
+        duration: Number(values.get("duration") || 30),
+      });
+      await refreshAppointments();
+      setAppointmentEditTarget(null);
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Could not update this appointment.");
+    } finally {
+      setAppointmentPending(false);
+    }
+  }
+
+  async function handleDeleteAppointment() {
+    if (!appointmentDeleteTarget) return;
+    setAppointmentDeletePending(true);
+    try {
+      await deleteDoctorAppointment(appointmentDeleteTarget.id);
+      setAppointments((current) => current.filter((item) => item.id !== appointmentDeleteTarget.id));
+      setAppointmentDeleteTarget(null);
+      setAppointmentLoadError("");
+    } catch (error) {
+      setAppointmentLoadError(error instanceof Error ? error.message : "Could not delete this appointment.");
+    } finally {
+      setAppointmentDeletePending(false);
+    }
+  }
+
+  async function handleAppointmentDecision(appointment: DoctorAppointment, decision: "approved" | "rejected") {
+    setDecisionPendingId(appointment.id);
+    setAppointmentLoadError("");
+    try {
+      const updated = await decideDoctorAppointment(appointment.id, decision);
+      setAppointments((current) => current.map((item) => item.id === updated.id ? updated : item));
+    } catch (error) {
+      setAppointmentLoadError(error instanceof Error ? error.message : "Could not update this patient request.");
+    } finally {
+      setDecisionPendingId("");
     }
   }
 
@@ -242,32 +228,17 @@ export default function DoctorDashboard({ user }: { user: DoctorUser }) {
         <div className="mb-4 flex items-center gap-2 md:hidden"><SidebarTrigger className="rounded-lg border border-[#e1ebe5] bg-white" /><span className="text-sm font-semibold text-[#23443a]">Doctor Tracker</span></div>
         <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
           <div><p className="text-sm font-medium text-[#71847a]">Doctor workspace</p><h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#18352f] sm:text-3xl">{section === "overview" ? `Welcome, Dr. ${user.name}` : section === "patients" ? "My patients" : section === "appointments" ? "Appointments" : "Doctor profile"}</h1></div>
-          {section === "appointments" ? <Button onClick={() => { setFormError(""); setAppointmentOpen(true); }} className="h-10 gap-2 rounded-xl bg-[#208b77] px-4 text-white hover:bg-[#167561]"><CalendarPlus size={16} />Add appointment</Button> : section !== "profile" && <Button onClick={() => { setFormError(""); setAddOpen(true); }} className="h-10 gap-2 rounded-xl bg-[#208b77] px-4 text-white hover:bg-[#167561]"><UserRoundPlus size={16} />Add patient</Button>}
-        </div>
-
-        <div className="mb-5 flex items-start gap-3 rounded-xl border border-[#e7e6d4] bg-[#fbfaef] px-4 py-3 text-xs leading-5 text-[#756f50]">
-          <span className="mt-0.5 shrink-0"><ClipboardList size={15} aria-hidden="true" /></span>
-          <p><strong className="font-semibold">Preview mode.</strong> Patient records are demo data. Appointment times are saved through the API and shown here in the browser preview.</p>
+          {section === "appointments" && <Button onClick={() => { setFormError(""); setAppointmentOpen(true); }} className="h-10 gap-2 rounded-xl bg-[#208b77] px-4 text-white hover:bg-[#167561]"><CalendarPlus size={16} />Add appointment</Button>}
         </div>
 
         {section === "overview" && (
           <div className="space-y-5">
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              <MetricCard icon={UsersRound} label="My patients" value={String(patients.length)} detail="In your patient list" />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <MetricCard icon={UsersRound} label="Patient requests" value={String(appointments.filter((appointment) => appointment.status === "booked").length)} detail="Appointments booked with you" />
               <MetricCard icon={CalendarClock} label="Open appointments" value={String(appointments.filter((appointment) => appointment.status === "available").length)} detail="Times patients can book" />
-              <MetricCard icon={UserRoundPlus} label="New patients" value={String(patients.filter((patient) => patient.status === "New").length)} detail="Recently added to your list" />
             </div>
 
-            <div className="grid gap-5 xl:grid-cols-[1.55fr_0.85fr]">
-              <Card className="rounded-2xl border-[#e4ebe6] bg-white shadow-[0_10px_30px_rgba(23,54,46,0.035)]">
-                <CardHeader className="flex flex-row items-center justify-between gap-3">
-                  <div><CardTitle className="text-lg text-[#18352f]">Recent patients</CardTitle><CardDescription className="mt-1">Quick access to your patient list.</CardDescription></div>
-                  <Button variant="outline" onClick={() => setSection("patients")} className="rounded-lg border-[#dce6df] text-[#177b64]">View all</Button>
-                </CardHeader>
-                <CardContent className="space-y-2">
-                  {patients.slice(0, 4).map((patient) => <PatientRow key={patient.id} patient={patient} onView={() => setSelectedPatient(patient)} onDelete={() => setDeleteTarget(patient)} />)}
-                </CardContent>
-              </Card>
+            <div className="grid gap-5">
               <Card className="rounded-2xl border-[#e4ebe6] bg-white shadow-[0_10px_30px_rgba(23,54,46,0.035)]">
                 <CardHeader><CardTitle className="text-lg text-[#18352f]">Doctor profile</CardTitle><CardDescription>Your account and contact details.</CardDescription></CardHeader>
                 <CardContent>
@@ -281,7 +252,7 @@ export default function DoctorDashboard({ user }: { user: DoctorUser }) {
             </div>
             <Card className="rounded-2xl border-[#e4ebe6] bg-white shadow-[0_10px_30px_rgba(23,54,46,0.035)]">
               <CardHeader className="flex flex-row items-center justify-between gap-3"><div><CardTitle className="text-lg text-[#18352f]">Upcoming appointments</CardTitle><CardDescription className="mt-1">Availability patients can book.</CardDescription></div><Button variant="outline" onClick={() => setSection("appointments")} className="rounded-lg border-[#dce6df] text-[#177b64]">Manage times</Button></CardHeader>
-              <CardContent className="space-y-2">{appointments.filter((appointment) => appointment.status === "available").slice(0, 3).map((appointment) => <AppointmentSlotRow key={appointment.id} appointment={appointment} />)}{appointments.every((appointment) => appointment.status !== "available") && <p className="rounded-xl border border-dashed border-[#dfe8e2] px-4 py-6 text-center text-sm text-[#7a8982]">No open times. Add an appointment time for patients to book.</p>}</CardContent>
+              <CardContent className="space-y-2">{appointments.filter((appointment) => appointment.status === "available").slice(0, 3).map((appointment) => <AppointmentSlotRow key={appointment.id} appointment={appointment} onEdit={() => { setFormError(""); setAppointmentEditTarget(appointment); }} onDelete={() => setAppointmentDeleteTarget(appointment)} onView={() => setBookingDetailsTarget(appointment)} />)}{appointmentsLoading ? <p className="py-5 text-center text-sm text-[#7a8982]">Loading appointments…</p> : appointments.every((appointment) => appointment.status !== "available") && <p className="rounded-xl border border-dashed border-[#dfe8e2] px-4 py-6 text-center text-sm text-[#7a8982]">No open times. Add an appointment time for patients to book.</p>}</CardContent>
             </Card>
           </div>
         )}
@@ -289,34 +260,27 @@ export default function DoctorDashboard({ user }: { user: DoctorUser }) {
         {section === "appointments" && (
           <div className="space-y-5">
             <Card className="rounded-2xl border-[#e4ebe6] bg-white shadow-[0_10px_30px_rgba(23,54,46,0.035)]">
-              <CardHeader><CardTitle className="text-lg text-[#18352f]">Available appointment times</CardTitle><CardDescription>Patients can see and book these openings.</CardDescription></CardHeader>
-              <CardContent className="space-y-2">{appointments.filter((appointment) => appointment.status === "available").map((appointment) => <AppointmentSlotRow key={appointment.id} appointment={appointment} />)}{appointments.every((appointment) => appointment.status !== "available") && <p className="rounded-xl border border-dashed border-[#dfe8e2] px-4 py-10 text-center text-sm text-[#7a8982]">No available appointments. Add an appointment time to publish it in the preview.</p>}</CardContent>
+              <CardHeader><CardTitle className="text-lg text-[#18352f]">Your appointment times</CardTitle><CardDescription>View, edit, and remove times published from your account.</CardDescription></CardHeader>
+              <CardContent className="space-y-2">{appointmentLoadError && <p role="alert" className="rounded-lg bg-[#fff4f2] px-3 py-2 text-sm text-[#b33e3c]">{appointmentLoadError}</p>}{appointments.filter((appointment) => appointment.status === "available").map((appointment) => <AppointmentSlotRow key={appointment.id} appointment={appointment} onEdit={() => { setFormError(""); setAppointmentEditTarget(appointment); }} onDelete={() => setAppointmentDeleteTarget(appointment)} onView={() => setBookingDetailsTarget(appointment)} />)}{appointmentsLoading ? <p className="py-6 text-center text-sm text-[#7a8982]">Loading appointments…</p> : appointments.every((appointment) => appointment.status !== "available") && <p className="rounded-xl border border-dashed border-[#dfe8e2] px-4 py-10 text-center text-sm text-[#7a8982]">No available appointments. Add an appointment time to publish it for patients.</p>}</CardContent>
             </Card>
             <Card className="rounded-2xl border-[#e4ebe6] bg-white shadow-[0_10px_30px_rgba(23,54,46,0.035)]">
               <CardHeader><CardTitle className="text-lg text-[#18352f]">Booked appointments</CardTitle><CardDescription>Patients who selected an available time.</CardDescription></CardHeader>
-              <CardContent className="space-y-2">{appointments.filter((appointment) => appointment.status === "booked").map((appointment) => <AppointmentSlotRow key={appointment.id} appointment={appointment} />)}{appointments.every((appointment) => appointment.status !== "booked") && <p className="rounded-xl border border-dashed border-[#dfe8e2] px-4 py-7 text-center text-sm text-[#7a8982]">No appointments booked yet.</p>}</CardContent>
+              <CardContent className="space-y-2">{appointments.filter((appointment) => appointment.status === "booked").map((appointment) => <AppointmentSlotRow key={appointment.id} appointment={appointment} onEdit={() => { setFormError(""); setAppointmentEditTarget(appointment); }} onDelete={() => setAppointmentDeleteTarget(appointment)} onView={() => setBookingDetailsTarget(appointment)} />)}{!appointmentsLoading && appointments.every((appointment) => appointment.status !== "booked") && <p className="rounded-xl border border-dashed border-[#dfe8e2] px-4 py-7 text-center text-sm text-[#7a8982]">No appointments booked yet.</p>}</CardContent>
             </Card>
           </div>
         )}
 
         {section === "patients" && (
+          <div className="space-y-5">
           <Card className="rounded-2xl border-[#e4ebe6] bg-white shadow-[0_10px_30px_rgba(23,54,46,0.035)]">
-            <CardHeader className="pb-4">
-              <div className="flex flex-wrap items-end justify-between gap-4"><div><CardTitle className="text-lg text-[#18352f]">Patient list</CardTitle><CardDescription className="mt-1">Search and filter the patients under your care.</CardDescription></div><span className="text-sm text-[#7a8982]">{visiblePatients.length} of {patients.length}</span></div>
-              <div className="mt-4 flex flex-col gap-3 sm:flex-row">
-                <div className="relative min-w-0 flex-1"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8a9992]" aria-hidden="true" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name, email, or care note" className="h-10 rounded-xl border-[#e2eae5] pl-9" aria-label="Search patients" /></div>
-                <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value || "all")}>
-                  <SelectTrigger className="h-10 w-full rounded-xl border-[#e2eae5] bg-white sm:w-44"><SelectValue /></SelectTrigger>
-                  <SelectContent><SelectItem value="all">All patients</SelectItem><SelectItem value="active">Active</SelectItem><SelectItem value="follow-up">Follow-up</SelectItem><SelectItem value="new">New</SelectItem></SelectContent>
-                </Select>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {visiblePatients.length ? visiblePatients.map((patient) => <PatientRow key={patient.id} patient={patient} onView={() => setSelectedPatient(patient)} onDelete={() => setDeleteTarget(patient)} />) : (
-                <div className="flex flex-col items-center rounded-xl border border-dashed border-[#dfe8e2] bg-[#fbfcfb] px-5 py-12 text-center"><span className="flex size-11 items-center justify-center rounded-xl bg-[#e8f4ef] text-[#177b64]"><UsersRound size={20} /></span><p className="mt-3 text-sm font-semibold text-[#31524a]">No matching patients</p><p className="mt-1 text-xs text-[#7a8982]">Try a different search or add a patient to your list.</p><Button onClick={() => setAddOpen(true)} variant="outline" className="mt-4 gap-2 rounded-xl border-[#dce6df] text-[#177b64]"><Plus size={15} />Add patient</Button></div>
-              )}
+            <CardHeader><div className="flex flex-wrap items-center justify-between gap-3"><div><CardTitle className="text-lg text-[#18352f]">Appointment requests</CardTitle><CardDescription className="mt-1">Patients who booked times you posted. Review their details and approve or reject each request.</CardDescription></div><Badge variant="outline" className="border-[#f0e0c5] bg-[#fffaf0] text-[#9a6b25]">{appointments.filter((appointment) => appointment.status === "booked" && (appointment.bookingStatus || "pending") === "pending").length} pending</Badge></div></CardHeader>
+            <CardContent className="space-y-3">
+              {appointmentLoadError && <p role="alert" className="rounded-lg bg-[#fff4f2] px-3 py-2 text-sm text-[#b33e3c]">{appointmentLoadError}</p>}
+              {appointments.filter((appointment) => appointment.status === "booked").map((appointment) => <AppointmentRequestRow key={appointment.id} appointment={appointment} pending={decisionPendingId === appointment.id} onView={() => setBookingDetailsTarget(appointment)} onApprove={() => void handleAppointmentDecision(appointment, "approved")} onReject={() => void handleAppointmentDecision(appointment, "rejected")} />)}
+              {appointmentsLoading ? <p className="py-6 text-center text-sm text-[#7a8982]">Loading patient requests…</p> : appointments.every((appointment) => appointment.status !== "booked") && <div className="rounded-xl border border-dashed border-[#dfe8e2] px-5 py-10 text-center"><p className="text-sm font-semibold text-[#31524a]">No appointment requests yet</p><p className="mt-1 text-xs text-[#7a8982]">Patient bookings will appear here.</p></div>}
             </CardContent>
           </Card>
+          </div>
         )}
 
         {section === "profile" && (
@@ -334,26 +298,13 @@ export default function DoctorDashboard({ user }: { user: DoctorUser }) {
                 <ProfileDetail icon={Mail} label="Email address" value={user.email} />
                 <ProfileDetail icon={Check} label="Email verification" value={user.emailVerified ? "Verified" : "Not verified"} />
                 <ProfileDetail icon={Stethoscope} label="Specialty" value="Not added yet" />
-                <ProfileDetail icon={CalendarPlus} label="Patient list" value={`${patients.length} preview patients`} />
+                <ProfileDetail icon={CalendarPlus} label="Appointment requests" value={String(appointments.filter((appointment) => appointment.status === "booked").length)} />
               </CardContent>
               <CardContent className="pt-0"><Link href="/profile" className="text-sm font-semibold text-[#177b64] underline-offset-4 hover:underline">Open account profile</Link></CardContent>
             </Card>
           </div>
         )}
       </SidebarInset>
-
-      <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent className="rounded-2xl border-[#e4ebe6] bg-white sm:max-w-lg">
-          <DialogHeader><DialogTitle className="text-xl text-[#18352f]">Add a patient</DialogTitle><DialogDescription>Add a patient to your preview list.</DialogDescription></DialogHeader>
-          <form onSubmit={handleAddPatient} className="space-y-4">
-            <div className="space-y-2"><Label htmlFor="doctor-patient-name">Patient name</Label><Input id="doctor-patient-name" name="name" required placeholder="Full name" className="h-10 rounded-xl" /></div>
-            <div className="grid gap-4 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="doctor-patient-email">Email</Label><Input id="doctor-patient-email" name="email" type="email" required placeholder="patient@example.com" className="h-10 rounded-xl" /></div><div className="space-y-2"><Label htmlFor="doctor-patient-phone">Phone</Label><Input id="doctor-patient-phone" name="phone" type="tel" placeholder="Phone number" className="h-10 rounded-xl" /></div></div>
-            <div className="grid gap-4 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="doctor-patient-age">Age</Label><Input id="doctor-patient-age" name="age" type="number" min="0" max="130" placeholder="Age" className="h-10 rounded-xl" /></div><div className="space-y-2"><Label htmlFor="doctor-patient-condition">Care note</Label><Input id="doctor-patient-condition" name="condition" placeholder="Optional note" className="h-10 rounded-xl" /></div></div>
-            {formError && <p role="alert" className="text-sm text-[#b33e3c]">{formError}</p>}
-            <DialogFooter className="flex-col gap-2 border-0 bg-transparent p-0 sm:flex-col"><Button type="submit" className="w-full rounded-xl bg-[#208b77] text-white hover:bg-[#167561]">Add to preview list</Button><p className="text-center text-xs text-[#839189]">This preview change is not saved to an account.</p></DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
 
       <Dialog open={appointmentOpen} onOpenChange={setAppointmentOpen}>
         <DialogContent className="rounded-2xl border-[#e4ebe6] bg-white sm:max-w-lg">
@@ -367,20 +318,39 @@ export default function DoctorDashboard({ user }: { user: DoctorUser }) {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={Boolean(selectedPatient)} onOpenChange={(open) => !open && setSelectedPatient(null)}>
+      <Dialog open={Boolean(appointmentEditTarget)} onOpenChange={(open) => !open && setAppointmentEditTarget(null)}>
         <DialogContent className="rounded-2xl border-[#e4ebe6] bg-white sm:max-w-lg">
-          <DialogHeader><DialogTitle className="text-xl text-[#18352f]">Patient information</DialogTitle><DialogDescription>Preview record details.</DialogDescription></DialogHeader>
-          {selectedPatient && <div className="space-y-4"><div className="flex items-center gap-3 rounded-xl bg-[#f5faf7] p-4"><Avatar className="size-11 bg-[#e4f3ec] text-[#177b64]"><AvatarFallback>{selectedPatient.name.split(" ").map((part) => part[0]).join("").slice(0, 2)}</AvatarFallback></Avatar><div><p className="font-semibold text-[#29483f]">{selectedPatient.name}</p><Badge variant="outline" className="mt-1 border-[#d8e8df] text-[#177b64]">{selectedPatient.status}</Badge></div></div><div className="grid gap-3 sm:grid-cols-2"><ProfileDetail icon={Mail} label="Email" value={selectedPatient.email} /><ProfileDetail icon={Phone} label="Phone" value={selectedPatient.phone} /><ProfileDetail icon={CalendarClock} label="Age" value={`${selectedPatient.age} years`} /><ProfileDetail icon={ClipboardList} label="Care note" value={selectedPatient.condition} /></div><p className="text-xs text-[#7a8982]">Last visit: {selectedPatient.lastVisit}</p></div>}
-          <DialogFooter className="flex-col gap-2 border-0 bg-transparent p-0 sm:flex-col"><Button variant="outline" onClick={() => setSelectedPatient(null)} className="w-full rounded-xl">Close</Button></DialogFooter>
+          <DialogHeader><DialogTitle className="text-xl text-[#18352f]">Edit appointment time</DialogTitle><DialogDescription>Changes to this slot will be visible to patients.</DialogDescription></DialogHeader>
+          {appointmentEditTarget && <form onSubmit={handleEditAppointment} className="space-y-4">
+            <div className="space-y-2"><Label htmlFor="edit-appointment-date">Date</Label><Input id="edit-appointment-date" name="date" type="date" required defaultValue={appointmentEditTarget.date} className="h-10 rounded-xl" /></div>
+            <div className="grid gap-4 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="edit-appointment-time">Start time</Label><Input id="edit-appointment-time" name="time" type="time" required defaultValue={appointmentEditTarget.time} className="h-10 rounded-xl" /></div><div className="space-y-2"><Label htmlFor="edit-appointment-duration">Length</Label><select id="edit-appointment-duration" name="duration" defaultValue={String(appointmentEditTarget.duration)} className="h-10 w-full rounded-xl border border-[#e2eae5] bg-white px-3 text-sm text-[#31524a]"><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option></select></div></div>
+            {formError && <p role="alert" className="text-sm text-[#b33e3c]">{formError}</p>}
+            <DialogFooter><Button type="submit" disabled={appointmentPending} className="w-full rounded-xl bg-[#208b77] text-white hover:bg-[#167561]">{appointmentPending ? "Saving changes…" : "Save changes"}</Button></DialogFooter>
+          </form>}
         </DialogContent>
       </Dialog>
 
-      <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+      <AlertDialog open={Boolean(appointmentDeleteTarget)} onOpenChange={(open) => !open && setAppointmentDeleteTarget(null)}>
         <AlertDialogContent className="rounded-2xl border-[#e4ebe6] bg-white">
-          <AlertDialogHeader><AlertDialogTitle className="text-[#18352f]">Remove patient from this list?</AlertDialogTitle><AlertDialogDescription>{deleteTarget?.name} will be removed from the preview list. This change is not saved to an account.</AlertDialogDescription></AlertDialogHeader>
-          <AlertDialogFooter><AlertDialogCancel className="rounded-xl">Keep patient</AlertDialogCancel><AlertDialogAction onClick={confirmDelete} className="rounded-xl bg-[#b94743] text-white hover:bg-[#a43b37]">Remove patient</AlertDialogAction></AlertDialogFooter>
+          <AlertDialogHeader><AlertDialogTitle className="text-[#18352f]">Delete this appointment?</AlertDialogTitle><AlertDialogDescription>{appointmentDeleteTarget?.status === "booked" ? "This time is already booked. Deleting it will remove the booking from the patient’s appointment list too." : "This published time will be removed from the patient booking list."}</AlertDialogDescription></AlertDialogHeader>
+          {appointmentLoadError && <p role="alert" className="text-sm text-[#b33e3c]">{appointmentLoadError}</p>}
+          <AlertDialogFooter><AlertDialogCancel className="rounded-xl">Keep appointment</AlertDialogCancel><AlertDialogAction onClick={(event) => { event.preventDefault(); void handleDeleteAppointment(); }} disabled={appointmentDeletePending} className="rounded-xl bg-[#b94743] text-white hover:bg-[#a43b37]">{appointmentDeletePending ? "Deleting…" : "Delete appointment"}</AlertDialogAction></AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <Dialog open={Boolean(bookingDetailsTarget)} onOpenChange={(open) => !open && setBookingDetailsTarget(null)}>
+        <DialogContent className="rounded-2xl border-[#e4ebe6] bg-white sm:max-w-lg">
+          <DialogHeader><DialogTitle className="text-xl text-[#18352f]">Patient booking details</DialogTitle><DialogDescription>Information the patient shared for this appointment.</DialogDescription></DialogHeader>
+          {bookingDetailsTarget && <div className="space-y-4">
+            <div className="rounded-xl bg-[#f5faf7] p-4"><p className="font-semibold text-[#29483f]">{bookingDetailsTarget.patientName || "Patient"}</p><p className="mt-1 text-sm text-[#75867d]">{bookingDetailsTarget.patientEmail || "No email provided"}</p>{bookingDetailsTarget.bookingCode && <p className="mt-2 text-sm text-[#31524a]">Appointment code: <code className="font-bold tracking-wider">{bookingDetailsTarget.bookingCode}</code></p>}</div>
+            <div className="grid gap-3 sm:grid-cols-2"><ProfileDetail icon={Phone} label="Phone" value={bookingDetailsTarget.patientPhone || "Not provided"} /><ProfileDetail icon={CalendarClock} label="Appointment" value={`${bookingDetailsTarget.date} · ${bookingDetailsTarget.time}`} /></div>
+            <ProfileDetail icon={ClipboardList} label="Reason for visit" value={bookingDetailsTarget.reason || "Not provided"} />
+            <div className="rounded-xl border border-[#e9efeb] p-3"><p className="text-[11px] text-[#839189]">Notes for doctor</p><p className="mt-1 whitespace-pre-wrap text-sm text-[#31524a]">{bookingDetailsTarget.notes || "No additional notes"}</p></div>
+          </div>}
+          <DialogFooter><Button variant="outline" onClick={() => setBookingDetailsTarget(null)} className="w-full rounded-xl">Close</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+
     </SidebarProvider>
   );
 }
@@ -389,7 +359,7 @@ function MetricCard({ icon: Icon, label, value, detail }: { icon: typeof UsersRo
   return <Card className="rounded-2xl border-[#e4ebe6] bg-white shadow-[0_8px_24px_rgba(23,54,46,0.03)]"><CardContent className="flex items-start justify-between gap-3 p-5"><div><p className="text-sm font-medium text-[#6f8179]">{label}</p><p className="mt-2 text-3xl font-semibold tracking-tight text-[#18352f]">{value}</p><p className="mt-1 text-xs text-[#8a9992]">{detail}</p></div><span className="flex size-10 items-center justify-center rounded-xl bg-[#e8f4ef] text-[#177b64]"><Icon size={19} aria-hidden="true" /></span></CardContent></Card>;
 }
 
-function AppointmentSlotRow({ appointment }: { appointment: PreviewAppointment }) {
+function AppointmentSlotRow({ appointment, onEdit, onDelete, onView }: { appointment: DoctorAppointment; onEdit: () => void; onDelete: () => void; onView: () => void }) {
   const appointmentDate = new Date(`${appointment.date}T00:00:00`);
   const dateLabel = Number.isNaN(appointmentDate.getTime())
     ? appointment.date
@@ -399,20 +369,31 @@ function AppointmentSlotRow({ appointment }: { appointment: PreviewAppointment }
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e9efeb] px-4 py-3">
       <div className="flex items-center gap-3"><span className="flex size-9 items-center justify-center rounded-lg bg-[#e8f4ef] text-[#177b64]"><CalendarClock size={17} aria-hidden="true" /></span><div><p className="text-sm font-semibold text-[#31524a]">{dateLabel} · {appointment.time}</p><p className="mt-1 flex items-center gap-1 text-xs text-[#7a8982]"><Clock3 size={12} aria-hidden="true" />{appointment.duration} minutes{booked && appointment.patientName ? ` · ${appointment.patientName}` : ` · ${appointment.doctorName}`}</p></div></div>
-      <Badge variant="outline" className={booked ? "border-[#dce2f1] bg-[#f4f6fc] text-[#6674a2]" : "border-[#d8e8df] bg-[#f4faf6] text-[#177b64]"}>{booked ? "Booked" : "Available"}</Badge>
+      <div className="flex items-center gap-2"><Badge variant="outline" className={booked ? "border-[#dce2f1] bg-[#f4f6fc] text-[#6674a2]" : "border-[#d8e8df] bg-[#f4faf6] text-[#177b64]"}>{booked ? "Booked" : "Available"}</Badge>{booked && <Button type="button" variant="ghost" size="icon" onClick={onView} aria-label="View patient booking details" className="size-8 rounded-lg text-[#527268] hover:bg-[#eaf4ef]"><Eye size={15} /></Button>}<Button type="button" variant="ghost" size="icon" onClick={onEdit} aria-label="Edit appointment" className="size-8 rounded-lg text-[#527268] hover:bg-[#eaf4ef]"><Pencil size={15} /></Button><Button type="button" variant="ghost" size="icon" onClick={onDelete} aria-label="Delete appointment" className="size-8 rounded-lg text-[#a4524d] hover:bg-[#fff2f0]"><Trash2 size={15} /></Button></div>
     </div>
   );
 }
 
-function PatientRow({ patient, onView, onDelete }: { patient: PreviewPatient; onView: () => void; onDelete: () => void }) {
-  const initials = patient.name.split(" ").map((part) => part[0]).join("").slice(0, 2).toUpperCase();
-  const statusClass = patient.status === "Follow-up" ? "border-[#f0e0c5] bg-[#fffaf0] text-[#9a6b25]" : patient.status === "New" ? "border-[#dce2f1] bg-[#f4f6fc] text-[#6674a2]" : "border-[#d8e8df] bg-[#f4faf6] text-[#177b64]";
+function AppointmentRequestRow({ appointment, pending, onView, onApprove, onReject }: { appointment: DoctorAppointment; pending: boolean; onView: () => void; onApprove: () => void; onReject: () => void }) {
+  const bookingStatus = appointment.bookingStatus || "pending";
+  const statusStyle = bookingStatus === "approved"
+    ? "border-[#d8e8df] bg-[#f4faf6] text-[#177b64]"
+    : bookingStatus === "rejected"
+      ? "border-[#f0d9d7] bg-[#fff5f4] text-[#b33e3c]"
+      : "border-[#f0e0c5] bg-[#fffaf0] text-[#9a6b25]";
+  const date = new Date(`${appointment.date}T00:00:00`);
+  const dateLabel = Number.isNaN(date.getTime()) ? appointment.date : date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e9efeb] bg-white px-3 py-3 transition-colors hover:bg-[#fbfcfb] sm:px-4">
-      <div className="flex min-w-0 items-center gap-3"><Avatar className="size-10 shrink-0 border border-[#e2ebe5] bg-[#f0f6f2] text-xs font-semibold text-[#477064]"><AvatarFallback>{initials}</AvatarFallback></Avatar><div className="min-w-0"><p className="truncate text-sm font-semibold text-[#29483f]">{patient.name}</p><p className="truncate text-xs text-[#7a8982]">{patient.email}</p></div></div>
-      <div className="flex flex-wrap items-center gap-2 sm:gap-4"><span className="hidden min-w-32 text-xs text-[#71847a] md:block">{patient.condition}</span><Badge variant="outline" className={statusClass}>{patient.status}</Badge><div className="flex items-center gap-1"><Button variant="ghost" size="icon" onClick={onView} aria-label={`View ${patient.name}`} className="size-8 rounded-lg text-[#527268] hover:bg-[#eaf4ef]"><Eye size={16} /></Button><Button variant="ghost" size="icon" onClick={onDelete} aria-label={`Remove ${patient.name}`} className="size-8 rounded-lg text-[#a4524d] hover:bg-[#fff2f0]"><Trash2 size={15} /></Button></div></div>
-    </div>
+    <article className="rounded-xl border border-[#e9efeb] bg-white p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0"><p className="font-semibold text-[#29483f]">{appointment.patientName || "Patient"}</p><p className="mt-0.5 truncate text-xs text-[#7a8982]">{appointment.patientEmail || "No email provided"}{appointment.patientPhone ? ` · ${appointment.patientPhone}` : ""}</p></div>
+        <Badge variant="outline" className={statusStyle}>{bookingStatus[0].toUpperCase() + bookingStatus.slice(1)}</Badge>
+      </div>
+      <div className="mt-3 grid gap-2 rounded-lg bg-[#f7faf8] p-3 text-sm sm:grid-cols-2"><p className="text-[#31524a]"><span className="text-xs text-[#839189]">Appointment · </span>{dateLabel} at {appointment.time}</p><p className="text-[#31524a]"><span className="text-xs text-[#839189]">Reason · </span>{appointment.reason || "Not provided"}</p>{appointment.bookingCode && <p className="text-[#31524a]"><span className="text-xs text-[#839189]">Code · </span><code className="font-semibold tracking-wider">{appointment.bookingCode}</code></p>}</div>
+      {appointment.notes && <p className="mt-2 line-clamp-2 text-xs leading-5 text-[#71847a]">Notes: {appointment.notes}</p>}
+      <div className="mt-3 flex flex-wrap items-center gap-2"><Button variant="ghost" onClick={onView} className="mr-auto rounded-lg text-[#527268] hover:bg-[#f1f7f4]">View details</Button>{bookingStatus === "pending" && <><Button disabled={pending} onClick={onApprove} className="gap-1.5 rounded-lg bg-[#208b77] text-white hover:bg-[#167561]"><Check size={15} />{pending ? "Saving…" : "Approve"}</Button><Button disabled={pending} variant="outline" onClick={onReject} className="rounded-lg border-[#efd8d6] text-[#b33e3c] hover:bg-[#fff5f4]">Reject</Button></>}</div>
+    </article>
   );
 }
 

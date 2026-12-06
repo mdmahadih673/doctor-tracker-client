@@ -1,11 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { CalendarClock, CalendarPlus, Clock3, RefreshCw, Search, Stethoscope } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { authClient } from "@/lib/auth-client";
 import {
   Card,
   CardContent,
@@ -13,7 +18,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { bookAvailableAppointment, getAvailableAppointments, type AvailableAppointment } from "@/lib/doctor-appointment/get-appointments";
 
 function localToday() {
@@ -31,12 +35,16 @@ function formatDate(value: string) {
 }
 
 export default function BookAppointmentPage() {
+  const { data: session, isPending: sessionPending } = authClient.useSession();
+  const canBook = !sessionPending && session?.user.role === "patient";
   const [appointments, setAppointments] = useState<AvailableAppointment[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [bookingCode, setBookingCode] = useState("");
   const [pendingId, setPendingId] = useState("");
+  const [bookingTarget, setBookingTarget] = useState<AvailableAppointment | null>(null);
 
   const loadAppointments = useCallback(async () => {
     setLoading(true);
@@ -63,13 +71,28 @@ export default function BookAppointmentPage() {
     });
   }, [appointments, search]);
 
-  async function handleBook(appointment: AvailableAppointment) {
+  async function handleBook(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!bookingTarget) return;
+    const form = new FormData(event.currentTarget);
+    const details = {
+      reason: String(form.get("reason") || "").trim(),
+      phone: String(form.get("phone") || "").trim(),
+      notes: String(form.get("notes") || "").trim(),
+    };
+    if (!details.reason) {
+      setError("Please tell the doctor why you are booking this appointment.");
+      return;
+    }
+    const appointment = bookingTarget;
     setPendingId(appointment.id);
     setError("");
     setSuccess("");
     try {
-      await bookAvailableAppointment(appointment.id);
+      const booking = await bookAvailableAppointment(appointment.id, details);
       setSuccess(`Appointment with ${appointment.doctorName} on ${formatDate(appointment.date)} at ${appointment.time} is booked.`);
+      setBookingCode(booking.bookingCode || "");
+      setBookingTarget(null);
       await loadAppointments();
     } catch (bookingError) {
       await loadAppointments();
@@ -99,14 +122,14 @@ export default function BookAppointmentPage() {
           </div>
         </CardHeader>
         <CardContent>
-          {success && <p role="status" className="mb-4 rounded-xl border border-[#d8e8df] bg-[#f4faf6] px-4 py-3 text-sm text-[#177b64]">{success}</p>}
+          {success && <div role="status" className="mb-4 rounded-xl border border-[#d8e8df] bg-[#f4faf6] px-4 py-3 text-sm text-[#177b64]"><p>{success}</p>{bookingCode && <p className="mt-2 font-medium">Appointment code: <code className="rounded-md bg-white px-2 py-1 font-bold tracking-wider">{bookingCode}</code></p>}<p className="mt-2 text-xs">Keep this code and show it to your doctor at the appointment.</p></div>}
           {error && <div role="alert" className="mb-4 rounded-xl border border-[#f0d9d7] bg-[#fff5f4] px-4 py-3 text-sm text-[#9f4744]"><span>{error}</span>{error.toLowerCase().includes("sign in") && <Link href="/login" className="ml-2 font-semibold underline underline-offset-2">Sign in to book</Link>}</div>}
 
           {loading ? (
             <div className="grid gap-4 md:grid-cols-2"><SlotSkeleton /><SlotSkeleton /></div>
           ) : upcomingAppointments.length ? (
             <div className="grid gap-4 md:grid-cols-2">
-              {upcomingAppointments.map((appointment) => <AppointmentCard key={appointment.id} appointment={appointment} pending={pendingId === appointment.id} onBook={() => void handleBook(appointment)} />)}
+              {upcomingAppointments.map((appointment) => <AppointmentCard key={appointment.id} appointment={appointment} canBook={canBook} signedIn={Boolean(session?.user)} pending={pendingId === appointment.id} onBook={() => { setError(""); setSuccess(""); setBookingCode(""); setBookingTarget(appointment); }} />)}
             </div>
           ) : (
             <div className="flex flex-col items-center rounded-xl border border-dashed border-[#dfe8e2] bg-[#fbfcfb] px-5 py-14 text-center">
@@ -117,11 +140,25 @@ export default function BookAppointmentPage() {
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={Boolean(bookingTarget)} onOpenChange={(open) => !open && setBookingTarget(null)}>
+        <DialogContent className="rounded-2xl border-[#e4ebe6] bg-white sm:max-w-lg">
+          <DialogHeader><DialogTitle className="text-xl text-[#18352f]">Appointment details</DialogTitle><DialogDescription>{bookingTarget ? `Add a few details for Dr. ${bookingTarget.doctorName}. Your account name and email will also be shared.` : "Tell the doctor a little about your visit."}</DialogDescription></DialogHeader>
+          <form onSubmit={handleBook} className="space-y-4">
+            <div className="space-y-2"><Label htmlFor="booking-reason">Reason for visit</Label><Input id="booking-reason" name="reason" required maxLength={160} placeholder="For example, follow-up or headache" className="h-10 rounded-xl" /></div>
+            <div className="space-y-2"><Label htmlFor="booking-phone">Phone number <span className="font-normal text-[#829088]">(optional)</span></Label><Input id="booking-phone" name="phone" type="tel" maxLength={40} placeholder="How the doctor can reach you" className="h-10 rounded-xl" /></div>
+            <div className="space-y-2"><Label htmlFor="booking-notes">Notes for the doctor <span className="font-normal text-[#829088]">(optional)</span></Label><Textarea id="booking-notes" name="notes" maxLength={1000} rows={4} placeholder="Share symptoms or anything the doctor should know before the visit." className="resize-none rounded-xl" /></div>
+            <p className="text-xs leading-5 text-[#829088]">These details will be visible to the doctor for this appointment.</p>
+            {error && <p role="alert" className="text-sm text-[#b33e3c]">{error}</p>}
+            <DialogFooter><Button type="submit" disabled={Boolean(pendingId)} className="w-full rounded-xl bg-[#208b77] text-white hover:bg-[#167561]">{pendingId ? "Booking…" : "Confirm appointment"}</Button></DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }
 
-function AppointmentCard({ appointment, pending, onBook }: { appointment: AvailableAppointment; pending: boolean; onBook: () => void }) {
+function AppointmentCard({ appointment, canBook, signedIn, pending, onBook }: { appointment: AvailableAppointment; canBook: boolean; signedIn: boolean; pending: boolean; onBook: () => void }) {
   const initials = appointment.doctorName.split(" ").filter(Boolean).slice(-2).map((part) => part[0]).join("").toUpperCase();
   return (
     <article className="flex flex-col justify-between rounded-2xl border border-[#e4ebe6] bg-[#fcfdfc] p-4 sm:p-5">
@@ -136,7 +173,7 @@ function AppointmentCard({ appointment, pending, onBook }: { appointment: Availa
           <span className="inline-flex items-center gap-2 rounded-lg bg-[#f3f8f5] px-3 py-2 text-sm font-medium text-[#31524a]"><Clock3 size={15} className="text-[#177b64]" />{appointment.time} · {appointment.duration} min</span>
         </div>
       </div>
-      <Button onClick={onBook} disabled={pending} className="mt-5 h-10 w-full gap-2 rounded-xl bg-[#208b77] text-white hover:bg-[#167561]">{pending ? "Booking…" : <><CalendarPlus size={16} />Book this time</>}</Button>
+      {canBook ? <Button onClick={onBook} disabled={pending} className="mt-5 h-10 w-full gap-2 rounded-xl bg-[#208b77] text-white hover:bg-[#167561]">{pending ? "Booking…" : <><CalendarPlus size={16} />Book this time</>}</Button> : <div className="mt-5 flex h-10 items-center justify-center rounded-xl border border-[#e4ebe6] bg-white px-3 text-center text-xs text-[#71847a]">{signedIn ? "Only patient accounts can book" : <Link href="/login" className="font-semibold text-[#177b64] underline-offset-2 hover:underline">Sign in with a patient account to book</Link>}</div>}
     </article>
   );
 }

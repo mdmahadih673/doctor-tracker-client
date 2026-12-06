@@ -20,16 +20,23 @@ export async function getAvailableAppointments() {
   return result.appointments || [];
 }
 
-export async function bookAvailableAppointment(appointmentId: string) {
+export type PatientBookingDetails = {
+  reason: string;
+  phone: string;
+  notes: string;
+};
+
+export async function bookAvailableAppointment(appointmentId: string, details: PatientBookingDetails) {
   const response = await fetch(
     `${API_BASE_URL}/api/patient/appointments/${encodeURIComponent(appointmentId)}/book`,
     {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({}),
+      body: JSON.stringify(details),
     },
   );
-  const result = (await response.json()) as { error?: string };
-  if (!response.ok) throw new Error(result.error || "Could not book this appointment.");
+  const result = (await response.json()) as { appointment?: { bookingCode?: string }; error?: string };
+  if (!response.ok || !result.appointment) throw new Error(result.error || "Could not book this appointment.");
+  return result.appointment;
 }
