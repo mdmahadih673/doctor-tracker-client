@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getRoleLabel } from "@/lib/roles";
 import { requireSession } from "@/lib/require-session";
 import PatientDashboard from "../component/shared/patient-dashboard";
+import DoctorDashboard from "../component/shared/doctor-dashboard";
 
 export const metadata: Metadata = {
   title: "Dashboard | Doctor Tracker",
@@ -44,6 +45,10 @@ async function DashboardContent() {
 
   if (user.role === "patient") {
     return <PatientDashboard user={{ name: user.name, email: user.email, image: user.image, emailVerified: user.emailVerified }} />;
+  }
+
+  if (user.role === "doctor") {
+    return <DoctorDashboard user={{ name: user.name, email: user.email, image: user.image, emailVerified: user.emailVerified }} />;
   }
 
   return (

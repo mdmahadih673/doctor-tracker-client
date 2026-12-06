@@ -51,6 +51,7 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
+import { usePreviewAppointments, type PreviewAppointment } from "./use-preview-appointments";
 
 type PatientUser = {
   name: string;
@@ -86,6 +87,8 @@ export default function PatientDashboard({ user }: { user: PatientUser }) {
   const [loadError, setLoadError] = useState(false);
   const [bookingError, setBookingError] = useState("");
   const [bookingPending, setBookingPending] = useState(false);
+  const [bookingNotice, setBookingNotice] = useState("");
+  const { appointments: availableSlots, bookAppointment } = usePreviewAppointments();
   const router = useRouter();
   const initials = user.name
     .split(" ")
@@ -142,6 +145,11 @@ export default function PatientDashboard({ user }: { user: PatientUser }) {
     } finally {
       setBookingPending(false);
     }
+  }
+
+  function handleBookSlot(slot: PreviewAppointment) {
+    bookAppointment(slot.id, { name: user.name, email: user.email });
+    setBookingNotice(`Your preview booking for ${slot.date} at ${slot.time} is confirmed.`);
   }
 
   async function handleSignOut() {
@@ -220,7 +228,7 @@ export default function PatientDashboard({ user }: { user: PatientUser }) {
           <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Welcome, {user.name.split(" ")[0]}</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-[#6b7b74]">Appointments, care information, and your personal health records in one place.</p>
         </div>
-        <Button onClick={() => setBookingOpen(true)} className="h-11 gap-2 rounded-xl bg-[#177b64] px-5 text-white hover:bg-[#126651]">
+        <Button onClick={() => setActiveSection("appointments")} className="h-11 gap-2 rounded-xl bg-[#177b64] px-5 text-white hover:bg-[#126651]">
           <CalendarPlus size={17} aria-hidden="true" /> Book an appointment
         </Button>
       </div>
@@ -298,7 +306,22 @@ export default function PatientDashboard({ user }: { user: PatientUser }) {
           </div>
         </section>}
 
-        {activeSection === "appointments" && <section>
+        {activeSection === "appointments" && <section className="space-y-5">
+          <Card className="rounded-2xl border-[#e4ebe6] bg-white">
+            <CardHeader><CardTitle className="text-lg text-[#18352f]">Available appointment times</CardTitle><CardDescription>Preview openings saved in this browser. They are not synced across devices yet.</CardDescription></CardHeader>
+            <CardContent className="space-y-3">
+              {bookingNotice && <p role="status" className="rounded-xl border border-[#d8e8df] bg-[#f4faf6] px-4 py-3 text-sm text-[#177b64]">{bookingNotice}</p>}
+              {availableSlots.filter((slot) => slot.status === "available").map((slot) => <BookableAppointmentRow key={slot.id} appointment={slot} onBook={() => handleBookSlot(slot)} />)}
+              {availableSlots.every((slot) => slot.status !== "available") && <EmptyState icon={CalendarClock} title="No open appointment times" description="New times will appear here when a doctor publishes availability." />}
+            </CardContent>
+          </Card>
+          <Card className="rounded-2xl border-[#e4ebe6] bg-white">
+            <CardHeader><CardTitle className="text-lg text-[#18352f]">My preview bookings</CardTitle><CardDescription>Appointment times you selected in this browser.</CardDescription></CardHeader>
+            <CardContent className="space-y-3">
+              {availableSlots.filter((slot) => slot.status === "booked" && slot.patientEmail === user.email).map((slot) => <AppointmentRow key={slot.id} appointment={{ date: slot.date, time: slot.time, reason: slot.doctorName, status: "Booked" }} />)}
+              {availableSlots.every((slot) => slot.status !== "booked" || slot.patientEmail !== user.email) && <EmptyState icon={CalendarClock} title="No preview bookings yet" description="Times you book will be listed here." compact />}
+            </CardContent>
+          </Card>
           <Card className="rounded-2xl border-[#e4ebe6] bg-white">
             <CardHeader className="flex flex-row items-center justify-between gap-4">
               <div><CardTitle className="text-lg text-[#18352f]">Appointment history</CardTitle><CardDescription className="mt-1">Review upcoming and past visits.</CardDescription></div>
@@ -397,6 +420,20 @@ function AppointmentRow({ appointment }: { appointment: PatientAppointment }) {
         <div><p className="text-sm font-semibold text-[#31524a]">{readableDate} · {appointment.time}</p><p className="mt-1 line-clamp-2 text-xs text-[#7a8982]">{appointment.reason}</p></div>
       </div>
       <Badge variant="outline" className="border-[#d8e8df] bg-white capitalize text-[#177b64]">{appointment.status}</Badge>
+    </div>
+  );
+}
+
+function BookableAppointmentRow({ appointment, onBook }: { appointment: PreviewAppointment; onBook: () => void }) {
+  const date = new Date(`${appointment.date}T00:00:00`);
+  const readableDate = Number.isNaN(date.getTime())
+    ? appointment.date
+    : date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e4ebe6] bg-[#fbfcfb] px-4 py-3">
+      <div className="flex items-center gap-3"><span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#e8f4ef] text-[#177b64]"><CalendarClock size={17} aria-hidden="true" /></span><div><p className="text-sm font-semibold text-[#31524a]">{readableDate} · {appointment.time}</p><p className="mt-1 text-xs text-[#7a8982]">{appointment.doctorName} · {appointment.duration} minutes</p></div></div>
+      <Button onClick={onBook} className="h-9 gap-2 rounded-lg bg-[#177b64] px-4 text-white hover:bg-[#126651]"><CalendarPlus size={15} aria-hidden="true" />Book this time</Button>
     </div>
   );
 }
