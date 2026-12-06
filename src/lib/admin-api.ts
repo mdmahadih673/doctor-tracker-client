@@ -38,7 +38,9 @@ export type AdminDoctor = {
   emailVerified?: boolean;
 };
 
-export type AdminDoctorFilters = { page: number; limit: number; search?: string; specialization?: string; from?: string; to?: string };
+export type AdminPatient = AdminUser & { phone?: string; condition?: string };
+
+export type AdminDoctorFilters = { page: number; limit: number; search?: string; specialization?: string; condition?: string; from?: string; to?: string };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
@@ -80,6 +82,20 @@ export async function addPatientToDoctor(doctorId: string, patientId: string) {
 
 export async function removePatientFromDoctor(doctorId: string, patientId: string) {
   return request<{ success: boolean }>(`/api/admin/doctors/${encodeURIComponent(doctorId)}/patients/${encodeURIComponent(patientId)}`, { method: "DELETE" });
+}
+
+export async function getAdminPatients(filters: AdminDoctorFilters) {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => { if (value) params.set(key, String(value)); });
+  return request<{ patients: AdminPatient[]; page: number; limit: number; total: number; totalPages: number }>(`/api/admin/patients?${params}`);
+}
+
+export async function createAdminPatient(input: { name: string; email: string; password: string; phone: string; condition: string; doctorId?: string }) {
+  return request<{ patient: AdminPatient }>("/api/admin/patients", { method: "POST", body: JSON.stringify(input) });
+}
+
+export async function updateAdminPatient(id: string, input: { name: string; email: string; phone: string; condition: string }) {
+  return request<{ patient: AdminPatient }>(`/api/admin/patients/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) });
 }
 
 export async function createAdminUser(input: { name: string; email: string; password: string; role: "doctor" | "patient" | "admin" }) {
