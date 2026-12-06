@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -59,9 +59,33 @@ type PatientUser = {
   emailVerified: boolean;
 };
 
+type PatientAppointment = {
+  id?: string;
+  _id?: string;
+  date: string;
+  time: string;
+  reason: string;
+  status: string;
+  doctorId?: string | null;
+};
+
+type PatientDashboardData = {
+  appointments: PatientAppointment[];
+  prescriptions: Record<string, unknown>[];
+  records: Record<string, unknown>[];
+  condition: Record<string, unknown> | null;
+  doctor: { name: string; specialty?: string; department?: string } | null;
+};
+
+const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/$/, "");
+
 export default function PatientDashboard({ user }: { user: PatientUser }) {
   const [bookingOpen, setBookingOpen] = useState(false);
   const [activeSection, setActiveSection] = useState("overview");
+  const [dashboardData, setDashboardData] = useState<PatientDashboardData | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [bookingError, setBookingError] = useState("");
+  const [bookingPending, setBookingPending] = useState(false);
   const router = useRouter();
   const initials = user.name
     .split(" ")
@@ -70,6 +94,55 @@ export default function PatientDashboard({ user }: { user: PatientUser }) {
     .map((part) => part[0])
     .join("")
     .toUpperCase();
+
+  const loadDashboard = useCallback(async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/patient/dashboard`, {
+        credentials: "include",
+        cache: "no-store",
+      });
+      if (!response.ok) throw new Error("Dashboard request failed");
+      const data = (await response.json()) as PatientDashboardData;
+      setDashboardData(data);
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadDashboard();
+  }, [loadDashboard]);
+
+  async function handleBookingSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBookingPending(true);
+    setBookingError("");
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/patient/appointments`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          date: formData.get("date"),
+          time: formData.get("time"),
+          reason: formData.get("reason"),
+        }),
+      });
+      const result = (await response.json()) as { error?: string };
+      if (!response.ok) throw new Error(result.error || "Could not request an appointment.");
+      setBookingOpen(false);
+      form.reset();
+      await loadDashboard();
+    } catch (error) {
+      setBookingError(error instanceof Error ? error.message : "Could not request an appointment.");
+    } finally {
+      setBookingPending(false);
+    }
+  }
 
   async function handleSignOut() {
     await authClient.signOut();
@@ -139,6 +212,7 @@ export default function PatientDashboard({ user }: { user: PatientUser }) {
       <SidebarInset className="min-w-0 bg-[#f8faf9] p-4 sm:p-7">
       <div>
       <div className="mb-4 flex items-center gap-2 md:hidden"><SidebarTrigger className="rounded-lg border border-[#e1ebe5] bg-white" /><span className="text-sm font-semibold text-[#23443a]">Doctor Tracker</span></div>
+      {loadError && <p role="status" className="mb-4 rounded-xl border border-[#f0d9d7] bg-[#fff5f4] px-4 py-3 text-sm text-[#9f4744]">Could not load patient data. Make sure the API is running and sign in again.</p>}
       {activeSection === "overview" && <>
       <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
         <div>
@@ -152,10 +226,10 @@ export default function PatientDashboard({ user }: { user: PatientUser }) {
       </div>
 
       <div className="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <SummaryCard icon={CalendarClock} label="Appointments" detail="History and upcoming visits" />
-        <SummaryCard icon={FileText} label="Prescriptions" detail="Medication instructions" />
-        <SummaryCard icon={ClipboardList} label="Medical records" detail="Reports and visit notes" />
-        <SummaryCard icon={HeartPulse} label="Patient condition" detail="Your care information" />
+        <SummaryCard icon={CalendarClock} label="Appointments" detail={dashboardData ? `${dashboardData.appointments.length} visits` : "Loading visits"} />
+        <SummaryCard icon={FileText} label="Prescriptions" detail={dashboardData ? `${dashboardData.prescriptions.length} prescriptions` : "Medication instructions"} />
+        <SummaryCard icon={ClipboardList} label="Medical records" detail={dashboardData ? `${dashboardData.records.length} records` : "Reports and visit notes"} />
+        <SummaryCard icon={HeartPulse} label="Patient condition" detail={dashboardData?.condition ? "Condition information available" : "Your care information"} />
       </div>
       </>}
 
@@ -170,12 +244,20 @@ export default function PatientDashboard({ user }: { user: PatientUser }) {
                 <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#e8f4ef] text-[#177b64]"><CalendarClock size={19} aria-hidden="true" /></span>
               </CardHeader>
               <CardContent>
-                <EmptyState
-                  icon={CalendarClock}
-                  title="No appointments yet"
-                  description="When you book a visit, its date, doctor, and status will show here."
-                  action={<Button variant="outline" onClick={() => setBookingOpen(true)} className="mt-1 rounded-xl border-[#dce6df] text-[#177b64]">Book an appointment</Button>}
-                />
+                {dashboardData?.appointments.length ? (
+                  <div className="space-y-3">
+                    {dashboardData.appointments.slice(0, 3).map((appointment) => (
+                      <AppointmentRow key={appointment.id || appointment._id} appointment={appointment} />
+                    ))}
+                  </div>
+                ) : (
+                  <EmptyState
+                    icon={CalendarClock}
+                    title={dashboardData ? "No appointments yet" : "Loading appointments"}
+                    description={dashboardData ? "When you book a visit, its date, doctor, and status will show here." : "Your appointment history is loading."}
+                    action={dashboardData && <Button variant="outline" onClick={() => setBookingOpen(true)} className="mt-1 rounded-xl border-[#dce6df] text-[#177b64]">Book an appointment</Button>}
+                  />
+                )}
               </CardContent>
             </Card>
 
@@ -188,7 +270,12 @@ export default function PatientDashboard({ user }: { user: PatientUser }) {
                 <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#eef1fb] text-[#6371a2]"><Stethoscope size={19} aria-hidden="true" /></span>
               </CardHeader>
               <CardContent>
-                <EmptyState icon={UserRound} title="No doctor assigned" description="Doctor details will appear here once your care team is connected." compact />
+                {dashboardData?.doctor ? (
+                  <div className="flex items-center gap-3 rounded-xl border border-[#e4ebe6] bg-[#fbfcfb] p-4">
+                    <span className="flex size-10 items-center justify-center rounded-full bg-[#eef1fb] text-[#6371a2]"><Stethoscope size={18} /></span>
+                    <div><p className="text-sm font-semibold text-[#31524a]">{dashboardData.doctor.name}</p><p className="mt-1 text-xs text-[#7a8982]">{dashboardData.doctor.specialty || dashboardData.doctor.department || "Assigned doctor"}</p></div>
+                  </div>
+                ) : <EmptyState icon={UserRound} title="No doctor assigned" description="Doctor details will appear here once your care team is connected." compact />}
               </CardContent>
             </Card>
           </div>
@@ -199,14 +286,14 @@ export default function PatientDashboard({ user }: { user: PatientUser }) {
                 <CardTitle className="text-lg text-[#18352f]">Patient condition</CardTitle>
                 <CardDescription>Health information shared with your care team.</CardDescription>
               </CardHeader>
-              <CardContent><EmptyState icon={HeartPulse} title="No condition information" description="Any condition details saved to your patient record will be shown here." compact /></CardContent>
+              <CardContent><RecordList items={dashboardData?.condition ? [dashboardData.condition] : []} icon={HeartPulse} emptyTitle="No condition information" emptyDescription="Any condition details saved to your patient record will be shown here." compact /></CardContent>
             </Card>
             <Card className="rounded-2xl border-[#e4ebe6] bg-white shadow-[0_12px_35px_rgba(23,54,46,0.04)]">
               <CardHeader>
                 <CardTitle className="text-lg text-[#18352f]">Recent prescriptions</CardTitle>
                 <CardDescription>Medication instructions from your doctor.</CardDescription>
               </CardHeader>
-              <CardContent><EmptyState icon={FileText} title="No prescriptions yet" description="New prescriptions will be available here after your doctor adds them." compact /></CardContent>
+              <CardContent><RecordList items={dashboardData?.prescriptions.slice(0, 3) || []} icon={FileText} emptyTitle="No prescriptions yet" emptyDescription="New prescriptions will be available here after your doctor adds them." compact /></CardContent>
             </Card>
           </div>
         </section>}
@@ -217,25 +304,29 @@ export default function PatientDashboard({ user }: { user: PatientUser }) {
               <div><CardTitle className="text-lg text-[#18352f]">Appointment history</CardTitle><CardDescription className="mt-1">Review upcoming and past visits.</CardDescription></div>
               <Button onClick={() => setBookingOpen(true)} className="gap-2 rounded-xl bg-[#177b64] text-white hover:bg-[#126651]"><CalendarPlus size={16} />Book</Button>
             </CardHeader>
-            <CardContent><EmptyState icon={CalendarClock} title="Your appointment list is empty" description="Your visit history and appointment status will appear here." /></CardContent>
+            <CardContent>
+              {dashboardData?.appointments.length ? (
+                <div className="space-y-3">{dashboardData.appointments.map((appointment) => <AppointmentRow key={appointment.id || appointment._id} appointment={appointment} />)}</div>
+              ) : <EmptyState icon={CalendarClock} title={dashboardData ? "Your appointment list is empty" : "Loading appointments"} description={dashboardData ? "Your visit history and appointment status will appear here." : "Your appointment history is loading."} />}
+            </CardContent>
           </Card>
         </section>}
 
         {activeSection === "prescriptions" && <section>
           <Card className="rounded-2xl border-[#e4ebe6] bg-white">
             <CardHeader><CardTitle className="text-lg text-[#18352f]">Prescription management</CardTitle><CardDescription>View medication details and instructions from your doctor.</CardDescription></CardHeader>
-            <CardContent><EmptyState icon={FileText} title="No prescriptions available" description="Prescriptions added by your doctor will be listed here." /></CardContent>
+            <CardContent><RecordList items={dashboardData?.prescriptions || []} icon={FileText} emptyTitle={dashboardData ? "No prescriptions available" : "Loading prescriptions"} emptyDescription={dashboardData ? "Prescriptions added by your doctor will be listed here." : "Your prescriptions are loading."} /></CardContent>
           </Card>
         </section>}
 
         {activeSection === "records" && <section className="space-y-5">
           <Card className="rounded-2xl border-[#e4ebe6] bg-white">
             <CardHeader><CardTitle className="text-lg text-[#18352f]">Medical records</CardTitle><CardDescription>Reports, visit summaries, and other files shared with you.</CardDescription></CardHeader>
-            <CardContent><EmptyState icon={ClipboardList} title="No medical records yet" description="Records shared by your care team will appear here." /></CardContent>
+            <CardContent><RecordList items={dashboardData?.records || []} icon={ClipboardList} emptyTitle={dashboardData ? "No medical records yet" : "Loading medical records"} emptyDescription={dashboardData ? "Records shared by your care team will appear here." : "Your medical records are loading."} /></CardContent>
           </Card>
           <Card className="rounded-2xl border-[#e4ebe6] bg-white">
             <CardHeader><CardTitle className="text-lg text-[#18352f]">Patient condition</CardTitle><CardDescription>Your current care information.</CardDescription></CardHeader>
-            <CardContent><EmptyState icon={HeartPulse} title="Condition details are not available" description="Condition information will appear when it has been added to your record." compact /></CardContent>
+            <CardContent><RecordList items={dashboardData?.condition ? [dashboardData.condition] : []} icon={HeartPulse} emptyTitle={dashboardData ? "Condition details are not available" : "Loading condition"} emptyDescription={dashboardData ? "Condition information will appear when it has been added to your record." : "Your condition details are loading."} compact /></CardContent>
           </Card>
         </section>}
 
@@ -274,22 +365,83 @@ export default function PatientDashboard({ user }: { user: PatientUser }) {
             <DialogTitle className="text-xl text-[#18352f]">Book an appointment</DialogTitle>
             <DialogDescription>Choose a doctor and preferred visit time.</DialogDescription>
           </DialogHeader>
-          <form className="space-y-4" onSubmit={(event) => event.preventDefault()}>
+          <form className="space-y-4" onSubmit={handleBookingSubmit}>
             <div className="space-y-2"><Label htmlFor="appointment-doctor">Doctor</Label><Input id="appointment-doctor" disabled placeholder="Doctor list will appear here" className="h-10 rounded-lg" /></div>
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2"><Label htmlFor="appointment-date">Preferred date</Label><Input id="appointment-date" type="date" className="h-10 rounded-lg" /></div>
-              <div className="space-y-2"><Label htmlFor="appointment-time">Preferred time</Label><Input id="appointment-time" type="time" className="h-10 rounded-lg" /></div>
+              <div className="space-y-2"><Label htmlFor="appointment-date">Preferred date</Label><Input id="appointment-date" name="date" type="date" required className="h-10 rounded-lg" /></div>
+              <div className="space-y-2"><Label htmlFor="appointment-time">Preferred time</Label><Input id="appointment-time" name="time" type="time" required className="h-10 rounded-lg" /></div>
             </div>
-            <div className="space-y-2"><Label htmlFor="appointment-reason">Reason for visit</Label><Textarea id="appointment-reason" placeholder="Briefly describe what you need help with" className="min-h-24 rounded-lg" /></div>
+            <div className="space-y-2"><Label htmlFor="appointment-reason">Reason for visit</Label><Textarea id="appointment-reason" name="reason" required maxLength={1000} placeholder="Briefly describe what you need help with" className="min-h-24 rounded-lg" /></div>
+            {bookingError && <p role="alert" className="text-sm text-[#b33e3c]">{bookingError}</p>}
             <DialogFooter className="flex-col gap-2 border-0 bg-transparent p-0 sm:flex-col">
-              <Button type="submit" disabled className="w-full rounded-xl bg-[#177b64] text-white">Request appointment</Button>
-              <p className="w-full text-center text-xs text-[#839189]">Booking will be enabled when the appointment service is connected.</p>
+              <Button type="submit" disabled={bookingPending} className="w-full rounded-xl bg-[#177b64] text-white">{bookingPending ? "Sending request…" : "Request appointment"}</Button>
+              <p className="w-full text-center text-xs text-[#839189]">Your appointment request will be saved as pending.</p>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
     </SidebarProvider>
   );
+}
+
+function AppointmentRow({ appointment }: { appointment: PatientAppointment }) {
+  const date = new Date(`${appointment.date}T00:00:00`);
+  const readableDate = Number.isNaN(date.getTime())
+    ? appointment.date
+    : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e4ebe6] bg-[#fbfcfb] px-4 py-3">
+      <div className="flex items-start gap-3">
+        <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#e8f4ef] text-[#177b64]"><CalendarClock size={17} aria-hidden="true" /></span>
+        <div><p className="text-sm font-semibold text-[#31524a]">{readableDate} · {appointment.time}</p><p className="mt-1 line-clamp-2 text-xs text-[#7a8982]">{appointment.reason}</p></div>
+      </div>
+      <Badge variant="outline" className="border-[#d8e8df] bg-white capitalize text-[#177b64]">{appointment.status}</Badge>
+    </div>
+  );
+}
+
+function RecordList({
+  items,
+  icon: Icon,
+  emptyTitle,
+  emptyDescription,
+  compact = false,
+}: {
+  items: Record<string, unknown>[];
+  icon: typeof CalendarClock;
+  emptyTitle: string;
+  emptyDescription: string;
+  compact?: boolean;
+}) {
+  if (items.length === 0) {
+    return <EmptyState icon={Icon} title={emptyTitle} description={emptyDescription} compact={compact} />;
+  }
+
+  return (
+    <div className="space-y-3">
+      {items.map((item, index) => {
+        const title = firstText(item, ["title", "name", "medicationName", "medicineName", "diagnosis", "condition", "recordName", "fileName"]) || "Patient record";
+        const detail = firstText(item, ["instructions", "dosage", "type", "description", "notes", "status"]);
+        const key = firstText(item, ["id", "_id"]) || `${title}-${index}`;
+        return (
+          <div key={key} className="flex items-start gap-3 rounded-xl border border-[#e4ebe6] bg-[#fbfcfb] px-4 py-3">
+            <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#e8f4ef] text-[#177b64]"><Icon size={17} aria-hidden="true" /></span>
+            <div className="min-w-0"><p className="truncate text-sm font-semibold text-[#31524a]">{title}</p>{detail && <p className="mt-1 line-clamp-2 text-xs text-[#7a8982]">{detail}</p>}</div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function firstText(record: Record<string, unknown>, keys: string[]) {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim()) return value;
+    if (typeof value === "number") return String(value);
+  }
+  return "";
 }
 
 function SummaryCard({ icon: Icon, label, detail }: { icon: typeof CalendarClock; label: string; detail: string }) {
