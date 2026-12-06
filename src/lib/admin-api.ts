@@ -39,6 +39,11 @@ export type AdminDoctor = {
 };
 
 export type AdminPatient = AdminUser & { phone?: string; condition?: string };
+export type AdminAnalytics = {
+  summary: { totalDoctors: number; totalPatients: number; pendingListings: number; pendingBookings: number };
+  monthly: { month: string; doctors: number; patients: number; appointments: number }[];
+  patientsByDoctor: { doctorId: string; doctorName: string; totalPatients: number }[];
+};
 
 export type AdminDoctorFilters = { page: number; limit: number; search?: string; specialization?: string; condition?: string; from?: string; to?: string };
 
@@ -56,6 +61,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export async function getAdminData() {
   return request<{ users: AdminUser[]; appointments: AdminAppointment[] }>("/api/admin/overview");
+}
+
+export async function getAdminAnalytics() {
+  return request<AdminAnalytics>("/api/admin/analytics");
 }
 
 export async function getAdminDoctors(filters: AdminDoctorFilters) {
