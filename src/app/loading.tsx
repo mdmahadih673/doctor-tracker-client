@@ -1,4 +1,4 @@
-import Navbar from "./component/shared/navbar";
+import Navbar from "@/shared/components/navbar";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function Loading() {

@@ -49,6 +49,25 @@ Browser
 
 The frontend owns the user experience and sign-in flow. Express validates the same Better Auth session before protected operations. Doctor appointment slots move from pending review to approved availability; only approved slots appear in the patient booking feed. Booking requests then move through pending, approved, or rejected states. The `doctorPatients` collection stores explicit doctor assignments, while booked visits also contribute to care-team views.
 
+## Code organization
+
+```text
+src/
+├─ app/                 Next.js routes and route-level loading/404 UI
+├─ features/
+│  ├─ auth/              Sign-in UI, Better Auth setup, roles, session helpers
+│  ├─ admin/             Admin dashboard, management sections, admin API calls
+│  ├─ doctor/            Doctor dashboard and doctor appointment API calls
+│  ├─ patient/           Patient dashboard, bookings, patient API calls
+│  └─ appointments/      Appointment discovery/booking UI, API, preview hook
+├─ shared/components/    Navbar and components used across features
+├─ components/ui/        Shared shadcn UI primitives
+├─ hooks/                Generic React hooks
+└─ lib/                  Cross-feature utilities
+```
+
+Each feature keeps its screens and API requests together. Next.js route files stay in `src/app`, while shared UI primitives remain in `src/components/ui`.
+
 ## Technical decisions
 
 1. **Shared Better Auth session across two services.** The Next.js app creates sessions and the standalone Express API validates them using the shared MongoDB database and `BETTER_AUTH_SECRET`. This keeps the API independently deployable without creating a second account system.

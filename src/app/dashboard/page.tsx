@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
-import Navbar from "../component/shared/navbar";
+import Navbar from "@/shared/components/navbar";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getRoleLabel } from "@/lib/roles";
-import { requireSession } from "@/lib/require-session";
-import PatientDashboard from "../component/shared/patient-dashboard";
-import DoctorDashboard from "../component/shared/doctor-dashboard";
-import AdminDashboard from "../component/shared/admin-dashboard";
+import { getRoleLabel } from "@/features/auth/lib/roles";
+import { requireSession } from "@/features/auth/lib/require-session";
+import PatientDashboard from "@/features/patient/components/patient-dashboard";
+import DoctorDashboard from "@/features/doctor/components/doctor-dashboard";
+import AdminDashboard from "@/features/admin/components/admin-dashboard";
 
 export const metadata: Metadata = {
   title: "Dashboard | Doctor Tracker",

@@ -2,7 +2,7 @@ import { betterAuth } from "better-auth";
 import { APIError, addOAuthServerContext, createAuthMiddleware, getOAuthState } from "better-auth/api";
 import { MongoClient } from "mongodb";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
-import { isAccountRole } from "@/lib/roles";
+import { isAccountRole } from "@/features/auth/lib/roles";
 
 const mongodbUrl = process.env.MONGODB_URL;
 const googleClientId = process.env.GOOGLE_CLIENT_ID;

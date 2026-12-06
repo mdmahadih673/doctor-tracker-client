@@ -20,7 +20,7 @@ import {
   Clock3,
   UsersRound,
 } from "lucide-react";
-import { authClient } from "@/lib/auth-client";
+import { authClient } from "@/features/auth/lib/auth-client";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -65,7 +65,7 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
-import { addDoctorAppointment, decideDoctorAppointment, deleteDoctorAppointment, getDoctorAppointments, updateDoctorAppointment, type DoctorAppointment } from "@/lib/doctor-appointment/add-appointment";
+import { addDoctorAppointment, decideDoctorAppointment, deleteDoctorAppointment, getDoctorAppointments, updateDoctorAppointment, type DoctorAppointment } from "@/features/doctor/api/appointments";
 
 type DoctorUser = {
   name: string;

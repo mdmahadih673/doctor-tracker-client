@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CalendarDays, Check, ChevronLeft, ChevronRight, Search, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { deleteAdminAppointment, getAdminAppointments, reviewAdminAppointment, type AdminAppointment } from "@/lib/admin-api";
+import { deleteAdminAppointment, getAdminAppointments, reviewAdminAppointment, type AdminAppointment } from "@/features/admin/api/admin-api";
 
 export default function AdminAppointments({ onChanged }: { onChanged: () => Promise<void> }) {
   const [appointments, setAppointments] = useState<AdminAppointment[]>([]);

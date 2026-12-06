@@ -4,9 +4,9 @@ import Link from "next/link";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getRoleLabel } from "@/lib/roles";
-import { requireSession } from "@/lib/require-session";
-import Navbar from "@/app/component/shared/navbar";
+import { getRoleLabel } from "@/features/auth/lib/roles";
+import { requireSession } from "@/features/auth/lib/require-session";
+import Navbar from "@/shared/components/navbar";
 
 export const metadata: Metadata = {
   title: "Profile | Doctor Tracker",

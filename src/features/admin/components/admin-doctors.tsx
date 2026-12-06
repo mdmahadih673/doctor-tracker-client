@@ -5,7 +5,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, Pencil, Plus, Search, Trash2, Use
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { addPatientToDoctor, createAdminDoctor, getAdminDoctorPatients, getAdminDoctors, getAdminUsers, removePatientFromDoctor, updateAdminDoctor, type AdminDoctor, type AdminUser } from "@/lib/admin-api";
+import { addPatientToDoctor, createAdminDoctor, getAdminDoctorPatients, getAdminDoctors, getAdminUsers, removePatientFromDoctor, updateAdminDoctor, type AdminDoctor, type AdminUser } from "@/features/admin/api/admin-api";
 
 type DoctorFields = { name: string; email: string; phone: string; specialization: string; hospital: string };
 const emptyFields: DoctorFields = { name: "", email: "", phone: "", specialization: "", hospital: "" };

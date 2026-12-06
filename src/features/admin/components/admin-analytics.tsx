@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Activity, CalendarDays, Stethoscope, Users } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { getAdminAnalytics, type AdminAnalytics } from "@/lib/admin-api";
+import { getAdminAnalytics, type AdminAnalytics } from "@/features/admin/api/admin-api";
 
 export default function AdminAnalytics() {
   const [data, setData] = useState<AdminAnalytics | null>(null);

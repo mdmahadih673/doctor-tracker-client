@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, Pencil, Plus, Search, Trash2, X } from "luci
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { changeAdminUserRole, createAdminUser, deleteAdminUser, getAdminUsers, updateAdminUser, type AdminUser } from "@/lib/admin-api";
+import { changeAdminUserRole, createAdminUser, deleteAdminUser, getAdminUsers, updateAdminUser, type AdminUser } from "@/features/admin/api/admin-api";
 
 type Role = "patient" | "doctor" | "admin";
 type UserFormValues = { name: string; email: string; role: Role };

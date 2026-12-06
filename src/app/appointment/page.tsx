@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import Navbar from "../component/shared/navbar";
-import BookAppointmentPage from "../component/shared/book-appointment-page";
+import Navbar from "@/shared/components/navbar";
+import BookAppointmentPage from "@/features/appointments/components/book-appointment-page";
 
 export const metadata: Metadata = {
   title: "Book an appointment | Doctor Tracker",

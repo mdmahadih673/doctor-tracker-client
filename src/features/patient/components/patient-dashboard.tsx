@@ -15,7 +15,7 @@ import {
   Stethoscope,
   UserRound,
 } from "lucide-react";
-import { authClient } from "@/lib/auth-client";
+import { authClient } from "@/features/auth/lib/auth-client";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -40,8 +40,8 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
-import BookAppointmentPage from "./book-appointment-page";
-import MyBookingsPage from "./my-bookings-page";
+import BookAppointmentPage from "@/features/appointments/components/book-appointment-page";
+import MyBookingsPage from "@/features/patient/components/my-bookings-page";
 
 type PatientUser = {
   name: string;

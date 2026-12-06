@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, Pencil, Plus, Search, Trash2, X } from "luci
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { createAdminPatient, deleteAdminUser, getAdminPatients, getAdminUsers, updateAdminPatient, type AdminDoctorFilters, type AdminPatient, type AdminUser } from "@/lib/admin-api";
+import { createAdminPatient, deleteAdminUser, getAdminPatients, getAdminUsers, updateAdminPatient, type AdminDoctorFilters, type AdminPatient, type AdminUser } from "@/features/admin/api/admin-api";
 
 export default function AdminPatients({ onChanged }: { onChanged: () => Promise<void> }) {
   const [doctors, setDoctors] = useState<AdminUser[]>([]);

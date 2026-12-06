@@ -1,4 +1,4 @@
-import AuthPage from "../../component/shared/auth-page";
+import AuthPage from "@/features/auth/components/auth-page";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {

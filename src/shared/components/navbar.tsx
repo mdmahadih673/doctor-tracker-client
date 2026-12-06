@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Activity, ArrowRight, ChevronDown, LayoutDashboard, LogOut, Menu, UserRound, X } from "lucide-react";
-import { authClient } from "@/lib/auth-client";
-import { getRoleLabel } from "@/lib/roles";
+import { authClient } from "@/features/auth/lib/auth-client";
+import { getRoleLabel } from "@/features/auth/lib/roles";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,

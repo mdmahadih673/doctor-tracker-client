@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { authClient } from "@/lib/auth-client";
+import { authClient } from "@/features/auth/lib/auth-client";
 import {
   Card,
   CardContent,
@@ -18,7 +18,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { bookAvailableAppointment, getAvailableAppointments, type AvailableAppointment } from "@/lib/doctor-appointment/get-appointments";
+import { bookAvailableAppointment, getAvailableAppointments, type AvailableAppointment } from "@/features/appointments/api/available-appointments";
 
 function localToday() {
   const now = new Date();

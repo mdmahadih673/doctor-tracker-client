@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { cancelPatientBooking, getPatientBookings, updatePatientBooking, type PatientBooking } from "@/lib/doctor-appointment/patient-bookings";
+import { cancelPatientBooking, getPatientBookings, updatePatientBooking, type PatientBooking } from "@/features/patient/api/bookings";
 
 function displayDate(value: string) {
   const date = new Date(`${value}T00:00:00`);

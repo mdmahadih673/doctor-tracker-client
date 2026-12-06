@@ -1,5 +1,5 @@
 import Link from "next/link";
-import Navbar from "./component/shared/navbar";
+import Navbar from "@/shared/components/navbar";
 
 export default function NotFound() {
   return (

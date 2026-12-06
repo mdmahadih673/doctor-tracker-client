@@ -1,6 +1,6 @@
 import Link from "next/link";
-import Navbar from "./component/shared/navbar";
-import TaglineReveal from "./component/shared/tagline-reveal";
+import Navbar from "@/shared/components/navbar";
+import TaglineReveal from "@/shared/components/tagline-reveal";
 
 const flow = [
   { step: "01", role: "Patient", action: "Choose a time", note: "Browse appointment times posted by doctors." },
