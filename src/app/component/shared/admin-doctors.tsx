@@ -5,12 +5,13 @@ import { ArrowLeft, ChevronLeft, ChevronRight, Pencil, Plus, Search, Trash2, Use
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { addPatientToDoctor, createAdminDoctor, getAdminDoctorPatients, getAdminDoctors, removePatientFromDoctor, updateAdminDoctor, type AdminDoctor, type AdminUser } from "@/lib/admin-api";
+import { addPatientToDoctor, createAdminDoctor, getAdminDoctorPatients, getAdminDoctors, getAdminUsers, removePatientFromDoctor, updateAdminDoctor, type AdminDoctor, type AdminUser } from "@/lib/admin-api";
 
 type DoctorFields = { name: string; email: string; phone: string; specialization: string; hospital: string };
 const emptyFields: DoctorFields = { name: "", email: "", phone: "", specialization: "", hospital: "" };
 
-export default function AdminDoctors({ patients }: { patients: AdminUser[] }) {
+export default function AdminDoctors({ onChanged }: { onChanged: () => Promise<void> }) {
+  const [patients, setPatients] = useState<AdminUser[]>([]);
   const [doctors, setDoctors] = useState<AdminDoctor[]>([]);
   const [filters, setFilters] = useState({ page: 1, limit: 10, search: "", specialization: "", from: "", to: "" });
   const [draftFilters, setDraftFilters] = useState({ search: "", specialization: "", from: "", to: "" });
@@ -42,6 +43,12 @@ export default function AdminDoctors({ patients }: { patients: AdminUser[] }) {
     return () => { active = false; };
   }, [loadDoctors]);
 
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => { void getAdminUsers({ page: 1, limit: 50, role: "patient" }).then((result) => { if (active) setPatients(result.users); }).catch(() => {}); });
+    return () => { active = false; };
+  }, []);
+
   const assignedIds = useMemo(() => new Set(doctorPatients.map((patient) => patient.id)), [doctorPatients]);
 
   async function runAction(action: () => Promise<unknown>, message: string) {
@@ -62,7 +69,7 @@ export default function AdminDoctors({ patients }: { patients: AdminUser[] }) {
     event.preventDefault(); const data = new FormData(event.currentTarget);
     const input = { ...Object.fromEntries(Object.keys(emptyFields).map((key) => [key, String(data.get(key) || "").trim()])), password: String(data.get("password") || "") } as DoctorFields & { password: string };
     if (await runAction(() => createAdminDoctor(input), "Doctor account created.")) {
-      setCreateOpen(false); await loadDoctors();
+      setCreateOpen(false); await loadDoctors(); await onChanged();
     }
   }
 

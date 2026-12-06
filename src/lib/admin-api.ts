@@ -44,6 +44,9 @@ export type AdminAnalytics = {
   monthly: { month: string; doctors: number; patients: number; appointments: number }[];
   patientsByDoctor: { doctorId: string; doctorName: string; totalPatients: number }[];
 };
+export type AdminSummary = { totalUsers: number; totalDoctors: number; totalPatients: number; pendingListings: number; pendingBookings: number };
+export type AdminUserFilters = { page: number; limit: number; search?: string; role?: string };
+export type AdminAppointmentFilters = { page: number; limit: number; search?: string; review?: string; from?: string; to?: string };
 
 export type AdminDoctorFilters = { page: number; limit: number; search?: string; specialization?: string; condition?: string; from?: string; to?: string };
 
@@ -60,7 +63,19 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export async function getAdminData() {
-  return request<{ users: AdminUser[]; appointments: AdminAppointment[] }>("/api/admin/overview");
+  return request<{ summary: AdminSummary }>("/api/admin/overview");
+}
+
+export async function getAdminUsers(filters: AdminUserFilters) {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => { if (value) params.set(key, String(value)); });
+  return request<{ users: AdminUser[]; page: number; limit: number; total: number; totalPages: number }>(`/api/admin/users?${params}`);
+}
+
+export async function getAdminAppointments(filters: AdminAppointmentFilters) {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => { if (value) params.set(key, String(value)); });
+  return request<{ appointments: AdminAppointment[]; page: number; limit: number; total: number; totalPages: number }>(`/api/admin/appointments?${params}`);
 }
 
 export async function getAdminAnalytics() {

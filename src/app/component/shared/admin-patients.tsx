@@ -5,9 +5,10 @@ import { ChevronLeft, ChevronRight, Pencil, Plus, Search, Trash2, X } from "luci
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { createAdminPatient, deleteAdminUser, getAdminPatients, updateAdminPatient, type AdminDoctorFilters, type AdminPatient, type AdminUser } from "@/lib/admin-api";
+import { createAdminPatient, deleteAdminUser, getAdminPatients, getAdminUsers, updateAdminPatient, type AdminDoctorFilters, type AdminPatient, type AdminUser } from "@/lib/admin-api";
 
-export default function AdminPatients({ doctors }: { doctors: AdminUser[] }) {
+export default function AdminPatients({ onChanged }: { onChanged: () => Promise<void> }) {
+  const [doctors, setDoctors] = useState<AdminUser[]>([]);
   const [patients, setPatients] = useState<AdminPatient[]>([]);
   const [filters, setFilters] = useState<AdminDoctorFilters>({ page: 1, limit: 10, search: "", condition: "", from: "", to: "" });
   const [draft, setDraft] = useState({ search: "", condition: "", from: "", to: "" });
@@ -35,6 +36,12 @@ export default function AdminPatients({ doctors }: { doctors: AdminUser[] }) {
     return () => { active = false; };
   }, [loadPatients]);
 
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => { void getAdminUsers({ page: 1, limit: 50, role: "doctor" }).then((result) => { if (active) setDoctors(result.users); }).catch(() => {}); });
+    return () => { active = false; };
+  }, []);
+
   async function runAction(action: () => Promise<unknown>, message: string) {
     setWorking(true); setError(""); setNotice("");
     try { await action(); setNotice(message); return true; }
@@ -45,7 +52,7 @@ export default function AdminPatients({ doctors }: { doctors: AdminUser[] }) {
   async function createPatient(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const data = new FormData(event.currentTarget);
     const input = { name: String(data.get("name") || "").trim(), email: String(data.get("email") || "").trim(), password: String(data.get("password") || ""), phone: String(data.get("phone") || "").trim(), condition: String(data.get("condition") || "").trim(), doctorId: String(data.get("doctorId") || "") };
-    if (await runAction(() => createAdminPatient(input), "Patient account created.")) { setCreateOpen(false); await loadPatients(); }
+    if (await runAction(() => createAdminPatient(input), "Patient account created.")) { setCreateOpen(false); await loadPatients(); await onChanged(); }
   }
 
   async function savePatient(event: FormEvent<HTMLFormElement>) {
@@ -57,7 +64,7 @@ export default function AdminPatients({ doctors }: { doctors: AdminUser[] }) {
 
   async function deletePatient(patient: AdminPatient) {
     if (!window.confirm(`Delete ${patient.name}'s patient account?`)) return;
-    if (await runAction(() => deleteAdminUser(patient.id), "Patient account deleted.")) await loadPatients();
+    if (await runAction(() => deleteAdminUser(patient.id), "Patient account deleted.")) { await loadPatients(); await onChanged(); }
   }
 
   return <section className="overflow-hidden rounded-2xl border border-[#dce7e0] bg-white">
