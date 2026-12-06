@@ -1,41 +1,65 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Doctor Tracker
 
-## Getting Started
+Doctor Tracker is a care coordination portal where doctors publish appointment times, patients book and manage visits, and administrators manage accounts, care-team assignments, and appointment approvals. Role-aware dashboards keep doctor and patient workspaces separate, while the admin workspace provides paginated directories and database-backed analytics.
 
-First, run the development server:
+## Features
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+- Email/password and Google authentication with Patient, Doctor, and Admin roles.
+- Doctor directory and profile management, including specialization, hospital, and phone.
+- Patient directory with condition details, doctor assignments, search, filters, and pagination.
+- Appointment publishing and booking, approval states, booking codes, and patient booking history.
+- Admin analytics for account growth, appointments, and patients per doctor.
+
+## Setup guide
+
+### Requirements
+
+- Node.js 20.9 or newer.
+- MongoDB, local or hosted.
+- Google OAuth credentials if Google sign-in is enabled.
+
+### Configure the backend
+
+1. Clone `https://github.com/mdmahadih673/doctor-tracker-server.git` and enter `doctor-tracker-backend`.
+2. Install dependencies with `npm install`.
+3. Copy `.env.example` to `.env` and set `MONGODB_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `FRONTEND_URL`, and `PORT`.
+4. Use the same MongoDB database and Better Auth secret in both applications. Add the administrator email to `ADMIN_EMAILS` in both `.env` files.
+5. Start the API with `npm start`.
+
+### Configure the frontend
+
+1. Clone `https://github.com/mdmahadih673/doctor-tracker-client.git` and enter `doctor-tracker-frontend`.
+2. Install dependencies with `npm install`.
+3. Copy `.env.example` to `.env` and configure MongoDB, Better Auth, Google OAuth, `NEXT_PUBLIC_API_URL`, and the same `ADMIN_EMAILS` value.
+4. In Google Cloud OAuth settings, add `http://localhost:3000/api/auth/callback/google` as an authorized redirect URI.
+5. Start Next.js with `npm run dev`, then open [http://localhost:3000](http://localhost:3000).
+
+Never commit `.env` files. Use the example files as templates and keep production secrets in the deployment environment.
+
+## System architecture
+
+```text
+Browser
+  ├─ Next.js App Router (pages, role-aware dashboards, Better Auth client)
+  │    └─ MongoDB: Better Auth users, sessions, accounts
+  └─ REST requests with session cookies
+       └─ Express API (session and role checks, validation, aggregation)
+            └─ MongoDB: appointments, doctorPatients, user data
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The frontend owns the user experience and sign-in flow. Express validates the same Better Auth session before protected operations. Doctor appointment slots move from pending review to approved availability; only approved slots appear in the patient booking feed. Booking requests then move through pending, approved, or rejected states. The `doctorPatients` collection stores explicit doctor assignments, while booked visits also contribute to care-team views.
 
-## Admin access
+## Technical decisions
 
-Set `ADMIN_EMAILS` to a comma-separated list of administrator account email addresses in both the frontend `.env` and backend `.env`. Sign in with one of those accounts and open `/dashboard`. The allowlisted accounts receive admin access; public signup only accepts patient or doctor roles.
+1. **Shared Better Auth session across two services.** The Next.js app creates sessions and the standalone Express API validates them using the shared MongoDB database and `BETTER_AUTH_SECRET`. This keeps the API independently deployable without creating a second account system.
+2. **Separate appointment and care-team state.** Appointment records represent a specific doctor time and its booking lifecycle. `doctorPatients` represents an ongoing doctor-patient assignment, so removing a patient from a care-team list does not delete their account or appointment history.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Visual evidence
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Desktop and mobile screenshots are stored in [`docs/screenshots`](docs/screenshots) when available.
 
-## Learn More
+## Scripts
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
-# doctor-tracker-client
+- `npm run dev` — start the Next.js development server.
+- `npm run build` — create a production build.
+- `npm run lint` — run ESLint.
