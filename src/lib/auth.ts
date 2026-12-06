@@ -1,6 +1,8 @@
 import { betterAuth } from "better-auth";
+import { APIError, addOAuthServerContext, createAuthMiddleware, getOAuthState } from "better-auth/api";
 import { MongoClient } from "mongodb";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
+import { isAccountRole } from "@/lib/roles";
 
 const mongodbUrl = process.env.MONGODB_URL;
 const googleClientId = process.env.GOOGLE_CLIENT_ID;
@@ -16,6 +18,16 @@ const db = client.db("doctor-tracker");
 
 export const auth = betterAuth({
     baseURL: process.env.BETTER_AUTH_URL,
+    user: {
+        additionalFields: {
+            role: {
+                type: "string",
+                required: false,
+                input: true,
+                returned: true,
+            },
+        },
+    },
     emailAndPassword: {
         enabled: true,
     },
@@ -28,4 +40,63 @@ export const auth = betterAuth({
     database: mongodbAdapter(db, {
         client,
     }),
+    hooks: {
+        before: createAuthMiddleware(async (context) => {
+            if (context.path === "/sign-up/email") {
+                const body = context.body as { role?: unknown } | undefined;
+                if (!isAccountRole(body?.role)) {
+                    throw new APIError("BAD_REQUEST", {
+                        message: "Choose Patient or Doctor before creating your account.",
+                    });
+                }
+            }
+
+            if (context.path === "/sign-in/social") {
+                const body = context.body as {
+                    requestSignUp?: boolean;
+                    additionalData?: { signupRole?: unknown };
+                } | undefined;
+
+                if (body?.requestSignUp) {
+                    if (!isAccountRole(body.additionalData?.signupRole)) {
+                        throw new APIError("BAD_REQUEST", {
+                            message: "Choose Patient or Doctor before signing up with Google.",
+                        });
+                    }
+
+                    await addOAuthServerContext({ signupRole: body.additionalData.signupRole });
+                }
+            }
+        }),
+    },
+    databaseHooks: {
+        user: {
+            create: {
+                before: async (user) => {
+                    if (isAccountRole(user.role)) return { data: user };
+
+                    const oauthState = await getOAuthState();
+                    const serverContext = oauthState?.serverContext as { signupRole?: unknown } | undefined;
+                    if (!isAccountRole(serverContext?.signupRole)) {
+                        throw new APIError("BAD_REQUEST", {
+                            message: "Choose an account type on the sign up page before creating an account.",
+                        });
+                    }
+
+                    return { data: { ...user, role: serverContext.signupRole } };
+                },
+            },
+            update: {
+                before: async (data, context) => {
+                    if (data.role !== undefined && data.role !== context?.context.session?.user.role) {
+                        throw new APIError("FORBIDDEN", {
+                            message: "Your account type cannot be changed after signup.",
+                        });
+                    }
+
+                    return { data };
+                },
+            },
+        },
+    },
 });

@@ -3,8 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { Activity, ArrowRight, Eye, EyeOff, LockKeyhole, Mail, UserRound } from "lucide-react";
+import { Activity, ArrowRight, Eye, EyeOff, HeartPulse, LockKeyhole, Mail, Stethoscope, UserRound } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
+import { isAccountRole, type AccountRole } from "@/lib/roles";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 
 type AuthPageProps = { mode: "login" | "signup" };
 
@@ -14,6 +19,7 @@ export default function AuthPage({ mode }: AuthPageProps) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [selectedRole, setSelectedRole] = useState<AccountRole | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [isPending, setIsPending] = useState(false);
@@ -22,19 +28,25 @@ export default function AuthPage({ mode }: AuthPageProps) {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorMessage("");
+
+    if (isSignup && !selectedRole) {
+      setErrorMessage("Choose Patient or Doctor before creating your account.");
+      return;
+    }
+
     setIsPending(true);
 
     try {
       const result = isSignup
-        ? await authClient.signUp.email({ name, email, password, callbackURL: "/" })
-        : await authClient.signIn.email({ email, password, rememberMe, callbackURL: "/" });
+        ? await authClient.signUp.email({ name, email, password, role: selectedRole as AccountRole, callbackURL: "/dashboard" })
+        : await authClient.signIn.email({ email, password, rememberMe, callbackURL: "/dashboard" });
 
       if (result.error) {
         setErrorMessage(result.error.message || "Authentication failed. Check your details and try again.");
         return;
       }
 
-      router.push("/");
+      router.push("/dashboard");
     } catch {
       setErrorMessage("We could not connect. Please try again.");
     } finally {
@@ -44,10 +56,23 @@ export default function AuthPage({ mode }: AuthPageProps) {
 
   async function handleGoogleSignIn() {
     setErrorMessage("");
+
+    if (isSignup && !selectedRole) {
+      setErrorMessage("Choose Patient or Doctor before signing up with Google.");
+      return;
+    }
+
     setIsPending(true);
 
     try {
-      const result = await authClient.signIn.social({ provider: "google", callbackURL: "/" });
+      const result = isSignup
+        ? await authClient.signIn.social({
+            provider: "google",
+            requestSignUp: true,
+            additionalData: { signupRole: selectedRole as AccountRole },
+            callbackURL: "/dashboard",
+          })
+        : await authClient.signIn.social({ provider: "google", callbackURL: "/dashboard" });
       if (result.error) {
         setErrorMessage(result.error.message || "Google sign in could not be started.");
         setIsPending(false);
@@ -106,9 +131,44 @@ export default function AuthPage({ mode }: AuthPageProps) {
             </p>
           </div>
 
-          <button type="button" onClick={handleGoogleSignIn} disabled={isPending} className="inline-flex h-12 w-full items-center justify-center gap-3 rounded-xl border border-[#dce6df] bg-white px-4 text-sm font-semibold text-[#29453d] transition-colors hover:bg-[#f9fbf9] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#177b64]">
+          {isSignup && (
+            <div className="mb-5 space-y-2">
+              <p className="text-sm font-medium text-[#31524a]">Choose your account type</p>
+              <RadioGroup
+                value={selectedRole ?? ""}
+                onValueChange={(value) => {
+                  if (isAccountRole(value)) setSelectedRole(value);
+                }}
+                aria-label="Choose your account type"
+                className="grid grid-cols-2 gap-3"
+              >
+                {[
+                  { value: "patient", title: "Patient", detail: "Manage your care", Icon: HeartPulse },
+                  { value: "doctor", title: "Doctor", detail: "Manage your patients", Icon: Stethoscope },
+                ].map(({ value, title, detail, Icon }) => (
+                  <label key={value} htmlFor={`signup-role-${value}`} className="cursor-pointer">
+                    <Card className={`h-full rounded-xl bg-white transition ${selectedRole === value ? "border-[#177b64] ring-2 ring-[#177b64]/15" : "border-[#dce6df] hover:border-[#a9c9bb]"}`}>
+                      <CardContent className="flex items-start gap-3 p-3">
+                        <RadioGroupItem id={`signup-role-${value}`} value={value} className="mt-1" />
+                        <span className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${selectedRole === value ? "bg-[#e5f2eb] text-[#177b64]" : "bg-[#f3f7f4] text-[#6f8379]"}`}>
+                          <Icon size={18} aria-hidden="true" />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block text-sm font-semibold text-[#24443a]">{title}</span>
+                          <span className="mt-1 block text-xs leading-4 text-[#7a8a82]">{detail}</span>
+                        </span>
+                      </CardContent>
+                    </Card>
+                  </label>
+                ))}
+              </RadioGroup>
+              {!selectedRole && <p className="text-xs text-[#829188]">Select one role to continue.</p>}
+            </div>
+          )}
+
+          <Button type="button" variant="outline" onClick={handleGoogleSignIn} disabled={isPending || (isSignup && !selectedRole)} className="h-12 w-full justify-center gap-3 rounded-xl border-[#dce6df] bg-white px-4 text-sm font-semibold text-[#29453d] hover:bg-[#f9fbf9]">
             <GoogleMark /> {isSignup ? "Sign up with Google" : "Continue with Google"}
-          </button>
+          </Button>
 
           <div className="my-6 flex items-center gap-4 text-xs font-medium text-[#93a099]">
             <span className="h-px flex-1 bg-[#e4eae6]" />
@@ -122,7 +182,7 @@ export default function AuthPage({ mode }: AuthPageProps) {
                 <span>Full name</span>
                 <span className="relative block">
                   <UserRound size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8b9a92]" aria-hidden="true" />
-                  <input autoComplete="name" required value={name} onChange={(event) => setName(event.target.value)} placeholder="Your name" className="h-12 w-full rounded-xl border border-[#dce6df] bg-white pl-11 pr-4 text-sm text-[#18352f] outline-none transition focus:border-[#177b64] focus:ring-4 focus:ring-[#177b64]/10 placeholder:text-[#9aa79f]" />
+                  <Input autoComplete="name" required value={name} onChange={(event) => setName(event.target.value)} placeholder="Your name" className="h-12 rounded-xl border-[#dce6df] bg-white pl-11 pr-4 text-sm text-[#18352f] focus-visible:border-[#177b64] focus-visible:ring-[#177b64]/10 placeholder:text-[#9aa79f]" />
                 </span>
               </label>
             )}
@@ -131,7 +191,7 @@ export default function AuthPage({ mode }: AuthPageProps) {
               <span>Email address</span>
               <span className="relative block">
                 <Mail size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8b9a92]" aria-hidden="true" />
-                <input type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" className="h-12 w-full rounded-xl border border-[#dce6df] bg-white pl-11 pr-4 text-sm text-[#18352f] outline-none transition focus:border-[#177b64] focus:ring-4 focus:ring-[#177b64]/10 placeholder:text-[#9aa79f]" />
+                <Input type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" className="h-12 rounded-xl border-[#dce6df] bg-white pl-11 pr-4 text-sm text-[#18352f] focus-visible:border-[#177b64] focus-visible:ring-[#177b64]/10 placeholder:text-[#9aa79f]" />
               </span>
             </label>
 
@@ -139,7 +199,7 @@ export default function AuthPage({ mode }: AuthPageProps) {
               <span>Password</span>
               <span className="relative block">
                 <LockKeyhole size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8b9a92]" aria-hidden="true" />
-                <input type={showPassword ? "text" : "password"} autoComplete={isSignup ? "new-password" : "current-password"} minLength={8} required value={password} onChange={(event) => setPassword(event.target.value)} placeholder={isSignup ? "At least 8 characters" : "Enter your password"} className="h-12 w-full rounded-xl border border-[#dce6df] bg-white pl-11 pr-12 text-sm text-[#18352f] outline-none transition focus:border-[#177b64] focus:ring-4 focus:ring-[#177b64]/10 placeholder:text-[#9aa79f]" />
+                <Input type={showPassword ? "text" : "password"} autoComplete={isSignup ? "new-password" : "current-password"} minLength={8} required value={password} onChange={(event) => setPassword(event.target.value)} placeholder={isSignup ? "At least 8 characters" : "Enter your password"} className="h-12 rounded-xl border-[#dce6df] bg-white pl-11 pr-12 text-sm text-[#18352f] focus-visible:border-[#177b64] focus-visible:ring-[#177b64]/10 placeholder:text-[#9aa79f]" />
                 <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? "Hide password" : "Show password"} className="absolute right-3 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-[#809087] hover:bg-[#f1f5f2] hover:text-[#31524a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#177b64]">
                   {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
                 </button>
@@ -157,10 +217,10 @@ export default function AuthPage({ mode }: AuthPageProps) {
 
             {errorMessage && <p role="alert" className="rounded-xl border border-[#f0d3d0] bg-[#fff8f7] px-3.5 py-3 text-sm text-[#a33f36]">{errorMessage}</p>}
 
-            <button type="submit" disabled={isPending} className="group inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#177b64] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#126651] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#177b64]">
+            <Button type="submit" disabled={isPending || (isSignup && !selectedRole)} className="group h-12 w-full justify-center gap-2 rounded-xl bg-[#177b64] px-4 text-sm font-semibold text-white shadow-sm hover:bg-[#126651]">
               {isPending ? "Please wait…" : isSignup ? "Create account" : "Sign in"}
               {!isPending && <ArrowRight size={17} className="transition-transform group-hover:translate-x-0.5" aria-hidden="true" />}
-            </button>
+            </Button>
           </form>
 
           <p className="mt-6 text-center text-xs leading-5 text-[#8a9991]">By continuing, you agree to use Doctor Tracker responsibly and protect patient information.</p>
