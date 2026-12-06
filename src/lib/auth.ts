@@ -26,6 +26,9 @@ export const auth = betterAuth({
                 input: true,
                 returned: true,
             },
+            phone: { type: "string", required: false, input: true, returned: true },
+            specialization: { type: "string", required: false, input: true, returned: true },
+            hospital: { type: "string", required: false, input: true, returned: true },
         },
     },
     emailAndPassword: {
