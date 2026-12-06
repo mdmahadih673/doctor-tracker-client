@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -84,24 +84,32 @@ export default function PatientDashboard({ user }: { user: PatientUser }) {
     .join("")
     .toUpperCase();
 
-  const loadDashboard = useCallback(async () => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/patient/dashboard`, {
-        credentials: "include",
-        cache: "no-store",
-      });
-      const data = (await response.json()) as PatientDashboardData & { error?: string };
-      if (!response.ok) throw new Error(data.error || "Dashboard request failed");
-      setDashboardData(data);
-      setLoadError("");
-    } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Could not load patient data.");
-    }
-  }, []);
-
   useEffect(() => {
-    void loadDashboard();
-  }, [loadDashboard]);
+    let cancelled = false;
+
+    void fetch(`${API_BASE_URL}/api/patient/dashboard`, {
+      credentials: "include",
+      cache: "no-store",
+    })
+      .then(async (response) => {
+        const data = (await response.json()) as PatientDashboardData & { error?: string };
+        if (!response.ok) throw new Error(data.error || "Dashboard request failed");
+        return data;
+      })
+      .then((data) => {
+        if (cancelled) return;
+        setDashboardData(data);
+        setLoadError("");
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        setLoadError(error instanceof Error ? error.message : "Could not load patient data.");
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function handleSignOut() {
     await authClient.signOut();

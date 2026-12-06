@@ -59,8 +59,26 @@ export default function BookAppointmentPage() {
   }, []);
 
   useEffect(() => {
-    void loadAppointments();
-  }, [loadAppointments]);
+    let cancelled = false;
+
+    void getAvailableAppointments()
+      .then((loadedAppointments) => {
+        if (cancelled) return;
+        setAppointments(loadedAppointments);
+        setError("");
+      })
+      .catch((loadError) => {
+        if (cancelled) return;
+        setError(loadError instanceof Error ? loadError.message : "Could not load appointment times.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const upcomingAppointments = useMemo(() => {
     const query = search.trim().toLowerCase();

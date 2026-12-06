@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { CalendarClock, Check, Clock3, Pencil, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,18 +25,27 @@ export default function MyBookingsPage() {
   const [cancelTarget, setCancelTarget] = useState<PatientBooking | null>(null);
   const [pending, setPending] = useState(false);
 
-  const loadBookings = useCallback(async () => {
-    try {
-      setBookings(await getPatientBookings());
-      setError("");
-    } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Could not load your bookings.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  useEffect(() => {
+    let cancelled = false;
 
-  useEffect(() => { void loadBookings(); }, [loadBookings]);
+    void getPatientBookings()
+      .then((loadedBookings) => {
+        if (cancelled) return;
+        setBookings(loadedBookings);
+        setError("");
+      })
+      .catch((loadError) => {
+        if (cancelled) return;
+        setError(loadError instanceof Error ? loadError.message : "Could not load your bookings.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function handleUpdate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

@@ -109,7 +109,27 @@ export default function DoctorDashboard({ user }: { user: DoctorUser }) {
     }
   }, []);
 
-  useEffect(() => { void refreshAppointments(); }, [refreshAppointments]);
+  useEffect(() => {
+    let cancelled = false;
+
+    void getDoctorAppointments()
+      .then((list) => {
+        if (cancelled) return;
+        setAppointments(list);
+        setAppointmentLoadError("");
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        setAppointmentLoadError(error instanceof Error ? error.message : "Could not load your appointments.");
+      })
+      .finally(() => {
+        if (!cancelled) setAppointmentsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function handleSignOut() {
     await authClient.signOut();
