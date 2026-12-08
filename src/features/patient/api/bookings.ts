@@ -18,7 +18,7 @@ export type UpdatePatientBookingInput = {
   notes: string;
 };
 
-const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/$/, "");
+const API_BASE_URL = "/api/backend";
 
 export async function getPatientBookings() {
   const response = await fetch(`${API_BASE_URL}/api/patient/appointments/mine`, {

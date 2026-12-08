@@ -69,7 +69,7 @@ type PatientDashboardData = {
   doctor: { name: string; specialty?: string; department?: string } | null;
 };
 
-const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/$/, "");
+const API_BASE_URL = "/api/backend";
 
 export default function PatientDashboard({ user }: { user: PatientUser }) {
   const [activeSection, setActiveSection] = useState("overview");

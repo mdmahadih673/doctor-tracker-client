@@ -30,9 +30,11 @@ Doctor Tracker is a care coordination portal where doctors publish appointment t
 
 1. Clone `https://github.com/mdmahadih673/doctor-tracker-client.git` and enter `doctor-tracker-frontend`.
 2. Install dependencies with `npm install`.
-3. Copy `.env.example` to `.env` and configure MongoDB, Better Auth, Google OAuth, `NEXT_PUBLIC_API_URL`, and the same `ADMIN_EMAILS` value.
+3. Copy `.env.example` to `.env` and configure MongoDB, Better Auth, Google OAuth, `BACKEND_API_URL`, and the same `ADMIN_EMAILS` value.
 4. In Google Cloud OAuth settings, add `http://localhost:3000/api/auth/callback/google` as an authorized redirect URI.
 5. Start Next.js with `npm run dev`, then open [http://localhost:3000](http://localhost:3000).
+
+For deployment, set `BACKEND_API_URL` to the backend origin (for example, `https://doctor-tracker-server-plum-ten.vercel.app`) in the frontend hosting environment. Set `BETTER_AUTH_URL` to the public frontend origin, and use the same `BETTER_AUTH_SECRET`, MongoDB database, and `ADMIN_EMAILS` in both services. The frontend forwards API requests through `/api/backend/*`, preserving the browser session cookie while calling the separate backend host.
 
 Never commit `.env` files. Use the example files as templates and keep production secrets in the deployment environment.
 
@@ -40,14 +42,14 @@ Never commit `.env` files. Use the example files as templates and keep productio
 
 ```text
 Browser
-  ├─ Next.js App Router (pages, role-aware dashboards, Better Auth client)
-  │    └─ MongoDB: Better Auth users, sessions, accounts
-  └─ REST requests with session cookies
-       └─ Express API (session and role checks, validation, aggregation)
-            └─ MongoDB: appointments, doctorPatients, user data
+  └─ Next.js App Router (pages, role-aware dashboards, Better Auth)
+       ├─ MongoDB: Better Auth users, sessions, accounts
+       └─ Same-origin /api/backend route (forwards the session cookie)
+            └─ Express API (session and role checks, validation, aggregation)
+                 └─ MongoDB: appointments, doctorPatients, user data
 ```
 
-The frontend owns the user experience and sign-in flow. Express validates the same Better Auth session before protected operations. Doctor appointment slots move from pending review to approved availability; only approved slots appear in the patient booking feed. Booking requests then move through pending, approved, or rejected states. The `doctorPatients` collection stores explicit doctor assignments, while booked visits also contribute to care-team views.
+The frontend owns the user experience and sign-in flow. A same-origin Next.js route forwards API calls and the session cookie to Express, which validates the Better Auth session before protected operations. Doctor appointment slots move from pending review to approved availability; only approved slots appear in the patient booking feed. Booking requests then move through pending, approved, or rejected states. The `doctorPatients` collection stores explicit doctor assignments, while booked visits also contribute to care-team views.
 
 ## Code organization
 
@@ -75,7 +77,11 @@ Each feature keeps its screens and API requests together. Next.js route files st
 
 ## Visual evidence
 
-Desktop and mobile screenshots are stored in [`docs/screenshots`](docs/screenshots) when available.
+Desktop and mobile UI screenshots:
+
+![Doctor Tracker desktop homepage](docs/screenshots/desktop.png)
+
+![Doctor Tracker mobile homepage](docs/screenshots/mobile.png)
 
 ## Scripts
 
