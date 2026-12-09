@@ -43,7 +43,7 @@ export default function AuthPage({ mode }: AuthPageProps) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ role }),
       });
-      const result = (await response.json()) as { error?: string };
+      const result = (await response.json().catch(() => ({}))) as { error?: string };
       if (!response.ok) throw new Error(result.error || "Test login failed. Check the local test account setup.");
 
       router.replace("/dashboard");
@@ -161,7 +161,7 @@ export default function AuthPage({ mode }: AuthPageProps) {
             </p>
           </div>
 
-          {!isSignup && (
+          {!isSignup && process.env.NODE_ENV === "development" && (
             <div className="mb-5">
               <div className="mb-2 flex items-center justify-between gap-3">
                 <p className="text-sm font-medium text-[#31524a]">Quick test login</p>

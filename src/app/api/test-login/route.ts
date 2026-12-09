@@ -11,7 +11,7 @@ export async function POST(request: NextRequest) {
     process.env.NODE_ENV !== "development" ||
     !["localhost", "127.0.0.1"].includes(requestHost ?? "")
   ) {
-    return new NextResponse(null, { status: 404 });
+    return NextResponse.json({ error: "Test login is only available during local development." }, { status: 404 });
   }
 
   const origin = request.headers.get("origin");
