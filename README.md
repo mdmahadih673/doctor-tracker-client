@@ -34,6 +34,33 @@ Doctor Tracker is a care coordination portal where doctors publish appointment t
 4. In Google Cloud OAuth settings, add `http://localhost:3000/api/auth/callback/google` as an authorized redirect URI.
 5. Start Next.js with `npm run dev`, then open [http://localhost:3000](http://localhost:3000).
 
+### Authentication and Google OAuth
+
+Better Auth runs in the Next.js frontend at `/api/auth/*`. The Express backend does not create a separate login session: it validates the Better Auth session cookie forwarded by the frontend's same-origin `/api/backend/*` route.
+
+For local development, set `BETTER_AUTH_URL` to the exact frontend origin, with no path:
+
+```env
+BETTER_AUTH_URL=http://localhost:3000
+```
+
+The frontend and backend must use the same `BETTER_AUTH_SECRET` and the same MongoDB database. If the secret or database differs, the frontend may appear signed in while protected backend requests return an unauthenticated response. If a local request reports `Invalid origin`, use the configured origin (`http://localhost:3000`) or add the new local origin to `trustedOrigins` in `src/features/auth/lib/auth.ts` before using another hostname or port.
+
+In Google Cloud Console, configure the OAuth client with these origins and callback URLs:
+
+| Environment | Authorized JavaScript origin | Authorized redirect URI |
+| --- | --- | --- |
+| Local | `http://localhost:3000` | `http://localhost:3000/api/auth/callback/google` |
+| Production | `https://doctor-tracker-client-eight.vercel.app` | `https://doctor-tracker-client-eight.vercel.app/api/auth/callback/google` |
+
+An origin contains only scheme, hostname, and optional port. A redirect URI includes the full `/api/auth/callback/google` path. If the production frontend domain changes, update both the Google OAuth client and `BETTER_AUTH_URL`/trusted origins, then redeploy the frontend.
+
+### Local one-click test accounts
+
+The Patient, Doctor, and Admin quick-login buttons are available only in development on `localhost` or `127.0.0.1`. They use the `TEST_*_EMAIL` and `TEST_*_PASSWORD` values from `.env.local`; `.env.example` contains placeholders only. Create the corresponding Patient, Doctor, and Admin accounts in the configured MongoDB database, then copy their credentials into `.env.local` and restart `npm run dev`. The button signs in to the existing account; it does not create accounts or change roles. The `/api/test-login` endpoint is disabled outside local development, and the quick-login buttons are omitted from production builds.
+
+Never put real test-account credentials in source code or commit them. `.env.local` is ignored by Git. Production users should use the normal email/password or Google sign-in flow.
+
 For deployment, set `BACKEND_API_URL` to the backend origin (for example, `https://doctor-tracker-server-plum-ten.vercel.app`) in the frontend hosting environment. Set `BETTER_AUTH_URL` to the public frontend origin, and use the same `BETTER_AUTH_SECRET`, MongoDB database, and `ADMIN_EMAILS` in both services. The frontend forwards API requests through `/api/backend/*`, preserving the browser session cookie while calling the separate backend host.
 
 Never commit `.env` files. Use the example files as templates and keep production secrets in the deployment environment.
