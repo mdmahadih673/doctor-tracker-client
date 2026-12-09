@@ -57,9 +57,28 @@ An origin contains only scheme, hostname, and optional port. A redirect URI incl
 
 ### Local one-click test accounts
 
-The Patient, Doctor, and Admin quick-login buttons are available only in development on `localhost` or `127.0.0.1`. They use the `TEST_*_EMAIL` and `TEST_*_PASSWORD` values from `.env.local`; `.env.example` contains placeholders only. Create the corresponding Patient, Doctor, and Admin accounts in the configured MongoDB database, then copy their credentials into `.env.local` and restart `npm run dev`. The button signs in to the existing account; it does not create accounts or change roles. The `/api/test-login` endpoint is disabled outside local development, and the quick-login buttons are omitted from production builds.
+The Patient, Doctor, and Admin quick-login buttons are available only in development on `localhost` or `127.0.0.1`. Each button reads its matching email and password from `.env.local`:
 
-Never put real test-account credentials in source code or commit them. `.env.local` is ignored by Git. Production users should use the normal email/password or Google sign-in flow.
+| Login button | Email variable | Password variable |
+| --- | --- | --- |
+| Patient login | `TEST_PATIENT_EMAIL` | `TEST_PATIENT_PASSWORD` |
+| Doctor login | `TEST_DOCTOR_EMAIL` | `TEST_DOCTOR_PASSWORD` |
+| Admin login | `TEST_ADMIN_EMAIL` | `TEST_ADMIN_PASSWORD` |
+
+Add the real credentials for your existing test users to the frontend `.env.local` file. Use this format (the values below are examples, not working accounts):
+
+```env
+TEST_PATIENT_EMAIL=patient@example.test
+TEST_PATIENT_PASSWORD=your-patient-test-password
+TEST_DOCTOR_EMAIL=doctor@example.test
+TEST_DOCTOR_PASSWORD=your-doctor-test-password
+TEST_ADMIN_EMAIL=admin@example.test
+TEST_ADMIN_PASSWORD=your-admin-test-password
+```
+
+Create the three accounts first in the configured MongoDB database and make sure each account has its matching role. The quick-login buttons sign in to those existing accounts; they do not create accounts or change roles. After changing `.env.local`, restart the dev server with `npm run dev`. Open `http://localhost:3000/login` and click **Patient login**, **Doctor login**, or **Admin login**; you do not need to type the credentials into the form. For a normal manual login, enter the email and password from that role's matching variable pair.
+
+Never put real test-account emails/passwords in `README.md`, source code, or `.env.example`, and never commit them. `.env.local` is ignored by Git. The `/api/test-login` endpoint is disabled outside local development, and the quick-login buttons are omitted from production builds. Production users should use the normal email/password or Google sign-in flow.
 
 For deployment, set `BACKEND_API_URL` to the backend origin (for example, `https://doctor-tracker-server-plum-ten.vercel.app`) in the frontend hosting environment. Set `BETTER_AUTH_URL` to the public frontend origin, and use the same `BETTER_AUTH_SECRET`, MongoDB database, and `ADMIN_EMAILS` in both services. The frontend forwards API requests through `/api/backend/*`, preserving the browser session cookie while calling the separate backend host.
 
