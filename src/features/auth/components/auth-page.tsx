@@ -12,6 +12,13 @@ import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 
 type AuthPageProps = { mode: "login" | "signup" };
+type LoginTestRole = "patient" | "doctor" | "admin";
+
+const loginTestRoles: { value: LoginTestRole; label: string }[] = [
+  { value: "patient", label: "Patient" },
+  { value: "doctor", label: "Doctor" },
+  { value: "admin", label: "Admin" },
+];
 
 export default function AuthPage({ mode }: AuthPageProps) {
   const isSignup = mode === "signup";
@@ -23,7 +30,30 @@ export default function AuthPage({ mode }: AuthPageProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [isPending, setIsPending] = useState(false);
+  const [quickLoginRole, setQuickLoginRole] = useState<LoginTestRole | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
+
+  async function handleQuickLogin(role: LoginTestRole) {
+    setErrorMessage("");
+    setQuickLoginRole(role);
+
+    try {
+      const response = await fetch("/api/test-login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ role }),
+      });
+      const result = (await response.json()) as { error?: string };
+      if (!response.ok) throw new Error(result.error || "Test login failed. Check the local test account setup.");
+
+      router.replace("/dashboard");
+      router.refresh();
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Test login failed. Check the local test account setup.");
+    } finally {
+      setQuickLoginRole(null);
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -130,6 +160,32 @@ export default function AuthPage({ mode }: AuthPageProps) {
               {isSignup ? "Set up your workspace to manage doctors and patients." : "Enter your details to continue to your workspace."}
             </p>
           </div>
+
+          {!isSignup && (
+            <div className="mb-5">
+              <div className="mb-2 flex items-center justify-between gap-3">
+                <p className="text-sm font-medium text-[#31524a]">Quick test login</p>
+                <span className="rounded-full border border-[#dce6df] bg-white px-2.5 py-1 text-[10px] font-semibold tracking-wide text-[#718179]">TESTING ONLY</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2" role="group" aria-label="Choose test login role">
+                {loginTestRoles.map(({ value, label }) => (
+                  <Button
+                    key={value}
+                    type="button"
+                    variant="outline"
+                    aria-label={`One click ${label} test login`}
+                    aria-busy={quickLoginRole === value}
+                    disabled={isPending || quickLoginRole !== null}
+                    onClick={() => void handleQuickLogin(value)}
+                    className="h-10 rounded-lg border border-[#dce6df] bg-white text-sm text-[#52645b] hover:border-[#a9c9bb] hover:bg-[#f7faf8]"
+                  >
+                    {quickLoginRole === value ? "Signing in…" : `${label} login`}
+                  </Button>
+                ))}
+              </div>
+              <p className="mt-2 text-xs leading-5 text-[#829188]">One click signs in to the matching test account. Available on localhost only.</p>
+            </div>
+          )}
 
           {isSignup && (
             <div className="mb-5 space-y-2">
